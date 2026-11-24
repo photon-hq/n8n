@@ -12,7 +12,8 @@ export function buildActionProperties(
 ): INodeProperties[] {
 	const ops = new Set<ChannelOperation>(channels.flatMap((channel) => channel.operations));
 	const kinds = new Set<ContentKind>(channels.flatMap((channel) => channel.contentKinds));
-	const groups = channels.some((channel) => channel.groups);
+	const startsConversations = channels.some((channel) => channel.startsConversations !== false);
+	const groups = startsConversations && channels.some((channel) => channel.groups);
 	const captions = channels.some((channel) => channel.captions);
 	const replyTo = channels.some((channel) => channel.replyTo !== false);
 	const telegram = channels.some((channel) => channel.platform === 'telegram');
@@ -123,13 +124,14 @@ export function buildActionProperties(
 	}
 
 	// ── Send message ────────────────────────────────────────────────────────────
-	const sendToOptions: INodePropertyOptions[] = [
-		{
+	const sendToOptions: INodePropertyOptions[] = [];
+	if (startsConversations) {
+		sendToOptions.push({
 			name: 'Contact',
 			value: 'contact',
 			description: 'Send to one phone number, email or username',
-		},
-	];
+		});
+	}
 	if (groups) {
 		sendToOptions.push({
 			name: 'Group',
@@ -165,7 +167,9 @@ export function buildActionProperties(
 				'Line or number to send from. Leave empty when replying in a conversation to use its line. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			displayOptions: { show: { resource: ['message'], operation: ['send'] } },
 		},
-		{
+	);
+	if (startsConversations) {
+		properties.push({
 			displayName: 'To',
 			name: 'to',
 			type: 'string',
@@ -174,8 +178,8 @@ export function buildActionProperties(
 			placeholder: single?.toPlaceholder ?? '+14155550123',
 			description: 'Phone number in any common format, or email address where the channel supports it',
 			displayOptions: { show: { resource: ['message'], operation: ['send'], sendTo: ['contact'] } },
-		},
-	);
+		});
+	}
 	if (groups) {
 		properties.push({
 			displayName: 'Recipients',

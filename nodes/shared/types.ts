@@ -31,6 +31,8 @@ export interface PhotonRequestOptions {
 	idempotencyKey?: string;
 	/** Return `{ statusCode, headers, body }` instead of the parsed body. */
 	returnFullResponse?: boolean;
+	/** Channel of the request, so errors can use that channel's wording. */
+	platform?: Platform;
 }
 
 /** RFC 9457 problem+json body returned by the Photon API. */

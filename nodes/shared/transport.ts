@@ -108,7 +108,9 @@ export async function photonRequest<T = unknown>(
 		} catch (error) {
 			const delay =
 				attempt < MAX_RETRIES ? retryDelaySeconds(readHttpFailure(error), attempt) : undefined;
-			if (delay === undefined) throw toNodeApiError(ctx.getNode(), error);
+			if (delay === undefined) {
+				throw toNodeApiError(ctx.getNode(), error, { platform: options.platform });
+			}
 			await sleep(delay * 1000);
 		}
 	}

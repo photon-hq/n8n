@@ -1,0 +1,11 @@
+{
+	"node": "n8n-nodes-photon.photonTelegram",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"alias": ["telegram", "bot", "chat", "message", "photon"],
+	"resources": {
+		"credentialDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n" }],
+		"primaryDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n/telegram" }]
+	}
+}

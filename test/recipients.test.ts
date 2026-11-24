@@ -5,6 +5,7 @@ import { NodeOperationError } from 'n8n-workflow';
 vi.mock('../nodes/shared/transport', () => ({ photonRequest: vi.fn() }));
 vi.mock('../nodes/shared/idempotency', () => ({
 	idempotencyKey: vi.fn((parts: Record<string, unknown>) => `key:${JSON.stringify(parts)}`),
+	runIndexOf: vi.fn(() => 0),
 }));
 
 import { photonRequest } from '../nodes/shared/transport';
@@ -251,6 +252,7 @@ describe('resolveSpace', () => {
 			executionId: 'exec-1',
 			nodeId: 'node-1',
 			itemIndex: 3,
+			runIndex: 0,
 			operation: 'message:send',
 			step: 'space',
 		});

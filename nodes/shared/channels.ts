@@ -48,6 +48,30 @@ export interface ChannelDefinition {
 	sendNotice?: string;
 	/** Whether Send message takes "Reply to Message ID" (`parentMessageId`). Defaults to true. */
 	replyTo?: boolean;
+	/**
+	 * Whether the channel can start a conversation (Send To > Contact or Group). Default true.
+	 * When false, a single-channel node offers only This Conversation, and a contact or group send
+	 * fails with `replyOnlyMessage`.
+	 */
+	startsConversations?: boolean;
+	/** Error for a contact or group send on a channel that can't start conversations. */
+	replyOnlyMessage?: string;
+	/** Limits checked before any file is uploaded (see shared/limits.ts). */
+	limits?: ChannelLimits;
+}
+
+/** Client-side send limits. Sizes are bytes; lengths are UTF-16 code units (JS string length). */
+export interface ChannelLimits {
+	/** Largest file (any kind) the channel accepts. */
+	maxFileBytes?: number;
+	/** Largest photo sent as a photo. Larger photos need "Send as File". */
+	maxPhotoBytes?: number;
+	/** Media types sent as a photo unless "Send as File" is on. */
+	photoMimeTypes?: string[];
+	/** Longest caption. */
+	maxCaptionLength?: number;
+	/** Fewest and most files in one album. */
+	albumSize?: { min: number; max: number };
 }
 
 const DASHBOARD = 'https://app.photon.codes';
@@ -131,11 +155,49 @@ export const WHATSAPP: ChannelDefinition = {
 		"WhatsApp only allows messages within 24 hours of the contact's last message. Outside that window the send still succeeds here, then fails: the trigger's \"Failed\" event explains why.",
 };
 
+const MB = 1024 * 1024;
+
+export const TELEGRAM: ChannelDefinition = {
+	platform: 'telegram',
+	displayName: 'Telegram',
+	noun: 'Telegram message',
+	operations: [
+		'message.send',
+		'message.get',
+		'message.getAll',
+		'message.edit',
+		'message.delete',
+		'conversation.typing',
+	],
+	contentKinds: ['text', 'file', 'voice', 'album'],
+	groups: false,
+	maxRecipients: 1,
+	captions: true,
+	toPlaceholder: 'Reply in a conversation the trigger received',
+	emptyState: {
+		message:
+			'This project has no Telegram bot yet. Connect one in the Photon Dashboard, under Platforms > Telegram.',
+		url: DASHBOARD,
+	},
+	triggerNotice:
+		'This trigger also runs for messages in groups your bot is in. The bot can only reply in private chats, so check "isGroup" before replying.',
+	sendNotice: 'Telegram bots can only message people who have started a chat with the bot.',
+	startsConversations: false,
+	replyOnlyMessage: 'Telegram bots can only reply in chats people started with the bot.',
+	limits: {
+		maxFileBytes: 50 * MB,
+		maxPhotoBytes: 10 * MB,
+		photoMimeTypes: ['image/jpeg', 'image/png'],
+		maxCaptionLength: 1024,
+		albumSize: { min: 2, max: 10 },
+	},
+};
+
 /**
  * Every channel, in the order the Messaging (Photon) node lists them.
  * Channel issues add their definition here.
  */
-export const ALL_CHANNELS: ChannelDefinition[] = [IMESSAGE, WHATSAPP, SMS];
+export const ALL_CHANNELS: ChannelDefinition[] = [IMESSAGE, WHATSAPP, SMS, TELEGRAM];
 
 export function channelFor(platform: string): ChannelDefinition | undefined {
 	return ALL_CHANNELS.find((channel) => channel.platform === platform);
