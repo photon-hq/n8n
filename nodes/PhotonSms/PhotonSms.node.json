@@ -1,0 +1,11 @@
+{
+	"node": "n8n-nodes-photon.photonSms",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"alias": ["text", "mms", "sms", "twilio alternative", "photon"],
+	"resources": {
+		"credentialDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n" }],
+		"primaryDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n/sms" }]
+	}
+}

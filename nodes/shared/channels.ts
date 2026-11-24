@@ -46,6 +46,8 @@ export interface ChannelDefinition {
 	triggerNotice?: string;
 	/** Notice shown on Send message. */
 	sendNotice?: string;
+	/** Whether Send message takes "Reply to Message ID" (`parentMessageId`). Defaults to true. */
+	replyTo?: boolean;
 }
 
 const DASHBOARD = 'https://app.photon.codes';
@@ -78,11 +80,35 @@ export const IMESSAGE: ChannelDefinition = {
 		'Shared lines can only reply to people who texted them first, and only in direct chats. To start conversations or send to groups, get a dedicated line.',
 };
 
+export const SMS: ChannelDefinition = {
+	platform: 'sms',
+	displayName: 'SMS',
+	noun: 'SMS',
+	// The API answers OPERATION_UNAVAILABLE to mark read on SMS.
+	operations: ['message.send', 'message.get', 'message.getAll'],
+	contentKinds: ['text', 'file', 'voice'],
+	groups: true,
+	maxRecipients: 8,
+	// Attachment captions are Telegram only.
+	captions: false,
+	toPlaceholder: '+14155550123',
+	emptyState: {
+		message: 'This project has no SMS number yet. Buy one in the Photon Dashboard.',
+		url: `${DASHBOARD}/project/platforms/sms`,
+	},
+	triggerNotice:
+		'Some texts never reach this trigger: WhatsApp verification codes, and texts from short codes or alphanumeric sender IDs (where most automated verification codes come from), are filtered before delivery. To test, text your number from an ordinary phone.',
+	sendNotice:
+		'SMS goes to US numbers only. Group MMS takes up to 8 US or Canadian numbers. Most sends need an approved SMS campaign on your number.',
+	// The API rejects parentMessageId on SMS.
+	replyTo: false,
+};
+
 /**
  * Every channel, in the order the Messaging (Photon) node lists them.
  * Channel issues add their definition here.
  */
-export const ALL_CHANNELS: ChannelDefinition[] = [IMESSAGE];
+export const ALL_CHANNELS: ChannelDefinition[] = [IMESSAGE, SMS];
 
 export function channelFor(platform: string): ChannelDefinition | undefined {
 	return ALL_CHANNELS.find((channel) => channel.platform === platform);

@@ -14,6 +14,7 @@ export function buildActionProperties(
 	const kinds = new Set<ContentKind>(channels.flatMap((channel) => channel.contentKinds));
 	const groups = channels.some((channel) => channel.groups);
 	const captions = channels.some((channel) => channel.captions);
+	const replyTo = channels.some((channel) => channel.replyTo !== false);
 	const telegram = channels.some((channel) => channel.platform === 'telegram');
 	const single = channels.length === 1 ? channels[0] : undefined;
 
@@ -255,13 +256,6 @@ export function buildActionProperties(
 
 	const sendOptions: INodeProperties[] = [
 		{
-			displayName: 'Reply to Message ID',
-			name: 'replyToMessageId',
-			type: 'string',
-			default: '',
-			description: 'Show this message as a reply to an earlier message',
-		},
-		{
 			displayName: 'Idempotency Key',
 			name: 'idempotencyKey',
 			type: 'string',
@@ -270,6 +264,15 @@ export function buildActionProperties(
 				'Sends with the same key are only delivered once. By default the node builds one from the execution, node and item, so "Retry on Fail" never sends twice.',
 		},
 	];
+	if (replyTo) {
+		sendOptions.push({
+			displayName: 'Reply to Message ID',
+			name: 'replyToMessageId',
+			type: 'string',
+			default: '',
+			description: 'Show this message as a reply to an earlier message',
+		});
+	}
 	if (kinds.has('text')) {
 		sendOptions.push({
 			displayName: 'Text Format',

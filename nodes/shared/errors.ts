@@ -46,7 +46,7 @@ export const PROBLEM_MESSAGES: Record<string, FriendlyError> = {
 	SMS_CAMPAIGN_NOT_ELIGIBLE: {
 		message: "This number can't send SMS until it has an approved campaign.",
 		description:
-			'Register an SMS campaign for this number in the Photon dashboard and wait for it to be approved.',
+			'Register an SMS campaign for this number in the Photon dashboard and wait for it to be approved: https://app.photon.codes/organization/10dlc',
 	},
 	OPERATION_UNAVAILABLE: {
 		message: "This channel doesn't support this action.",

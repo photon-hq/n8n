@@ -1,0 +1,98 @@
+# Send and receive SMS in n8n
+
+The SMS node sends texts, MMS pictures, files and voice notes from your Photon number. The SMS Trigger starts a workflow when a text arrives on your number, or when a message you sent is delivered or fails.
+
+Minimum n8n version: 1.123.
+
+## Set it up in 5 minutes
+
+1. **Get a number.** In the Photon Dashboard, open your project and go to Platforms > SMS (https://app.photon.codes/project/platforms/sms). Buy a number.
+2. **Register a campaign.** US carriers only deliver business texts from numbers with an approved 10DLC campaign. Register one under 10DLC (https://app.photon.codes/organization/10dlc) and assign it to the number. Approval can take a few days; until then sends fail with a campaign error.
+3. **Install the nodes.** In n8n, go to Settings > Community Nodes, choose Install, and enter `n8n-nodes-photon`.
+4. **Connect Photon.** Add an **SMS Trigger** node to a new workflow. Under Credential, create a new **Photon OAuth2 API** credential and sign in to Photon. Approve every permission it asks for.
+5. **Receive a text.** In the trigger, pick your project, keep **Trigger On** at New Message, and click **Listen for test event**. Text your Photon number from your own phone. The message appears in the trigger output.
+6. **Reply.** Add an **SMS** node after the trigger. Keep **Send To** at This Conversation (the Conversation ID is filled in from the trigger), type a reply in **Message**, and run the node. The reply arrives on your phone.
+7. **Activate** the workflow so it runs for every incoming text.
+
+## SMS node
+
+### Message > Send
+
+| Field | What it does |
+| --- | --- |
+| Project | Your Photon project. |
+| Send To | **Contact** (one number), **Group** (group MMS with several people) or **This Conversation** (reply in a conversation, for example the one the trigger received). |
+| From | The number to send from. If the project has no SMS number yet, the list links to buying one in the Photon Dashboard. Leave empty when replying in a conversation to use its number. |
+| To | One US mobile number. `+14155550123`, `(415) 555-0123` and `415-555-0123` all work; numbers without a country code are read as US numbers. |
+| Recipients | For Group: up to 8 US or Canadian numbers, separated by commas or new lines. |
+| Conversation ID | For This Conversation: the conversation to reply in. Triggers output it as `conversationId`. |
+| Content | **Text**, **Image or File** (sent as MMS) or **Voice Note** (sent as an MMS audio file). |
+| Message | The text to send. |
+| Input Binary Field | For Image or File and Voice Note: the name of the input binary field that holds the file, usually `data`. |
+
+Options:
+
+- **Idempotency Key**: sends with the same key are delivered once. By default the node builds one from the execution, node and item, so Retry on Fail never sends twice.
+- **Text Format**: Plain Text or Markdown. Markdown is converted to plain text, since SMS has no formatting.
+
+SMS does not support replying to a specific message, so **Reply to Message ID** is not offered. In the Messaging (Photon) node, setting it on an SMS conversation stops the send with an error.
+
+MMS limits: up to 10 files and 600 KB of media per message. Supported types include JPEG, PNG, GIF, WebP, MP4, 3GP, QuickTime video, MP3, WAV, AMR, OGG, PDF, vCard and iCalendar.
+
+The node outputs `messageId`, `conversationId`, `channel`, `from`, `to`, `status` and `sentAt`.
+
+### Message > Get
+
+Gets one message by **Message ID**. Outputs `messageId`, `conversationId`, `channel`, `status`, `direction`, `from`, `text`, `contentType`, `failureCode` and `createdAt`.
+
+### Message > Get Many
+
+Lists SMS messages, newest first. Turn on **Return All** or set a **Limit**. Filters: **Conversation ID**, **Direction** (Received or Sent) and **Created After**.
+
+Mark as Read is not offered: SMS has no read receipts.
+
+## SMS Trigger
+
+| Field | What it does |
+| --- | --- |
+| Project | The Photon project to listen to. |
+| Trigger On | **New Message** (someone texted one of your numbers), **Delivered** (a message you sent was delivered) and **Failed** (a message you sent could not be delivered). |
+
+Options:
+
+- **Ignore Messages Sent by This Project** (on by default): skips messages your own numbers sent, so an auto-reply can never trigger itself.
+- **Include Raw Event**: adds the full Photon event under `raw`.
+- **Only These Lines**: only trigger for messages to or from these numbers.
+
+Each item has `event`, `channel`, `conversationId`, `messageId`, `from`, `to`, `text`, `attachments`, `isGroup`, `receivedAt` and `status`. Failed events add `failureCode` and `failureReason`.
+
+### Some texts never reach the trigger
+
+Photon filters some inbound texts before they are delivered, so a missing message does not mean the trigger is broken:
+
+- **WhatsApp verification codes** (texts containing "WhatsApp code:") are filtered.
+- **Texts from short codes and alphanumeric sender IDs** are filtered. Most automated verification codes, such as bank and sign-in codes, come from these.
+
+Texts from ordinary phone numbers are delivered. To test the trigger, text your number from a personal phone.
+
+## Errors
+
+| Error | What to do |
+| --- | --- |
+| This number can't send SMS until it has an approved campaign. | Register a 10DLC campaign at https://app.photon.codes/organization/10dlc, assign it to the number and wait for approval. |
+| SMS can only be sent to US mobile numbers. | One-to-one SMS goes to US numbers only. Check the country code of the To number. |
+| Group MMS can only include US and Canadian mobile numbers. | Remove the numbers listed in the error from Recipients. |
+| Group MMS can include at most 8 people. | Split the recipients into groups of 8 or fewer. |
+| Sending is paused because of a billing problem on your Photon account. | Pay the overdue invoices in the Photon Dashboard billing page to resume sending. |
+| This project has no SMS number yet. Buy one in the Photon Dashboard. | Shown in the From list. Buy a number at https://app.photon.codes/project/platforms/sms. |
+| SMS messages can't be sent as a reply to another message. | Remove Reply to Message ID from the options (Messaging (Photon) node only). |
+
+The checks on To and Recipients run in n8n before anything is sent. When you reply in a conversation, Photon checks the numbers when it sends instead, and an unsupported group fails with "Photon can't send messages to this conversation."
+
+## Why use this instead of n8n's built-in SMS nodes
+
+n8n's built-in SMS nodes each connect to one provider, for one channel. Photon gives you one account, one credential and one trigger for iMessage, SMS, WhatsApp and Telegram. That makes cross-channel workflows simple:
+
+- **Fall back from iMessage to SMS.** A text to someone without iMessage fails after it is sent, with the failure code `recipient_unreachable`. Add an iMessage Trigger (or Messaging (Photon) Trigger) on **Failed**, an If node that checks `failureCode` is `recipient_unreachable`, and an SMS node that sends the same `text` to the `to` number. To also catch sends that fail straight away, set the iMessage node's Settings > On Error to "Continue (using error output)" and connect that output to the same SMS node.
+- **One inbox.** The Messaging (Photon) Trigger receives texts from every channel, and the Messaging (Photon) node replies on whichever channel the conversation is on.
+- **One bill and one dashboard** for numbers, campaigns and delivery logs.

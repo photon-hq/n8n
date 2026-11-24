@@ -165,6 +165,15 @@ async function sendMessage(
 		}));
 	}
 
+	const replyToMessageId = (options.replyToMessageId as string) || undefined;
+	if (replyToMessageId && channel.replyTo === false) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`${channel.displayName} messages can't be sent as a reply to another message.`,
+			{ itemIndex, description: 'Remove "Reply to Message ID" from the options and send again.' },
+		);
+	}
+
 	const kind = ctx.getNodeParameter('contentKind', itemIndex) as string;
 	if (!channel.contentKinds.includes(kind as never)) {
 		throw new NodeOperationError(
@@ -212,7 +221,7 @@ async function sendMessage(
 		spaceId,
 		senderId,
 		content: body,
-		parentMessageId: (options.replyToMessageId as string) || undefined,
+		parentMessageId: replyToMessageId,
 		telegram:
 			channel.platform === 'telegram' && options.telegramSendAsFile ? { sendAs: 'file' } : undefined,
 	});

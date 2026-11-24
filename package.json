@@ -52,7 +52,9 @@
       "dist/nodes/PhotonImessage/PhotonImessage.node.js",
       "dist/nodes/PhotonImessage/PhotonImessageTrigger.node.js",
       "dist/nodes/PhotonMessaging/PhotonMessaging.node.js",
-      "dist/nodes/PhotonMessaging/PhotonMessagingTrigger.node.js"
+      "dist/nodes/PhotonMessaging/PhotonMessagingTrigger.node.js",
+      "dist/nodes/PhotonSms/PhotonSms.node.js",
+      "dist/nodes/PhotonSms/PhotonSmsTrigger.node.js"
     ]
   },
   "devDependencies": {
