@@ -51,6 +51,8 @@
     "nodes": [
       "dist/nodes/PhotonImessage/PhotonImessage.node.js",
       "dist/nodes/PhotonImessage/PhotonImessageTrigger.node.js",
+      "dist/nodes/PhotonWhatsapp/PhotonWhatsapp.node.js",
+      "dist/nodes/PhotonWhatsapp/PhotonWhatsappTrigger.node.js",
       "dist/nodes/PhotonMessaging/PhotonMessaging.node.js",
       "dist/nodes/PhotonMessaging/PhotonMessagingTrigger.node.js"
     ]

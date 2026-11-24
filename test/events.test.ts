@@ -251,7 +251,7 @@ describe('flattenEvent', () => {
 		expect(out.receivedAt).toBe('2026-07-01T12:00:05.000Z');
 		expect(out.failureCode).toBe('recipient_unreachable');
 		expect(out.failureReason).toMatch(/24-hour/);
-		expect(out.failureReason).toMatch(/template/);
+		expect(out.failureReason).toMatch(/message you again/);
 	});
 
 	it.each(['sender_not_authorized', 'recipient_unreachable'])(

@@ -56,11 +56,20 @@ export const FAILURE_REASONS: Record<string, string> = {
 const TELEGRAM_START_CHAT =
 	'The person has not started a chat with your Telegram bot, or has blocked it. Telegram bots can only message people who have opened the bot and pressed Start first.';
 
+/**
+ * Meta's 24-hour window has no send-time error: the send is accepted, then Meta reports the
+ * message failed. whatsapp-business-service finalizes that as `message_delivery_failed` (a
+ * rejection at submission is `message_rejected`).
+ */
+const WHATSAPP_WINDOW =
+	"WhatsApp did not deliver the message. Most often Meta's 24-hour window has closed: WhatsApp only allows messages within 24 hours of the contact's last message. Wait for the contact to message you again, then reply.";
+
 /** Platform-specific overrides, keyed by platform then failure code. */
 const PLATFORM_FAILURE_REASONS: Record<string, Record<string, string>> = {
 	whatsapp_business: {
-		recipient_unreachable:
-			"The recipient could not be reached. On WhatsApp Business this usually means Meta's 24-hour customer service window has closed: you can only send free-form messages within 24 hours of the person's last message. Outside that window, send an approved template message instead.",
+		message_delivery_failed: WHATSAPP_WINDOW,
+		message_rejected: WHATSAPP_WINDOW,
+		recipient_unreachable: WHATSAPP_WINDOW,
 	},
 	telegram: {
 		sender_not_authorized: TELEGRAM_START_CHAT,
