@@ -221,16 +221,16 @@ export function flattenEvent(
 }
 
 /**
- * True when the Message was sent by one of this project's lines (sentBy.kind === 'agent' and no
- * details.managedBy),
- * for the trigger's "ignore messages sent by this project" option.
+ * True when the Message was sent by one of this project's dedicated lines, for the trigger's
+ * "ignore messages sent by this project" option. The API marks this project's dedicated lines with
+ * details.resourceId; other projects' lines (details.managedBy) and shared lines (details.type
+ * "shared", which can't be attributed to a project) are agents too, but don't count.
  */
 export function isOwnMessage(event: PhotonEvent): boolean {
 	const sentBy = asObject(asObject(event.data?.object)?.sentBy);
 	if (sentBy?.kind !== 'agent') return false;
-	// Lines of other Photon projects are agents too, marked with details.managedBy.
-	const managedBy = asObject(sentBy.details)?.managedBy;
-	return managedBy === undefined || managedBy === null || managedBy === '';
+	const resourceId = asObject(sentBy.details)?.resourceId;
+	return typeof resourceId === 'string' && resourceId !== '';
 }
 
 /**

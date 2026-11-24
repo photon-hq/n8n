@@ -40,7 +40,12 @@ function delivery(opts: DeliveryOptions = {}) {
 				platform: opts.platform ?? 'imessage',
 				status: 'received',
 				content: { type: 'text', format: 'plain', text: 'hello' },
-				sentBy: { id: 'pho_usr_h', handle: '+14155550123', kind: opts.sentByKind ?? 'human' },
+				sentBy: {
+					id: 'pho_usr_h',
+					handle: '+14155550123',
+					kind: opts.sentByKind ?? 'human',
+					details: opts.sentByKind === 'agent' ? { resourceId: 'res_line' } : {},
+				},
 				receivedBy: { id: 'pho_usr_l', handle: '+14155550000', kind: 'agent', details: {} },
 				space: { id: 'pho_spc_01', kind: 'direct' },
 				timestamps: { receivedAt: '2026-11-25T00:00:00.000Z' },

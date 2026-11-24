@@ -319,6 +319,13 @@ describe('isOwnMessage', () => {
 		object.sentBy = { id: 'pho_usr_x', handle: '+18885550100', kind: 'agent', details: { managedBy: 'pair_1' } };
 		expect(isOwnMessage(event)).toBe(false);
 	});
+
+	it('is false for a shared line, which carries no resourceId', () => {
+		const event = received('imessage', TEXT);
+		const object = event.data.object as Record<string, unknown>;
+		object.sentBy = { id: 'pho_usr_x', handle: '+18885550100', kind: 'agent', details: { type: 'shared' } };
+		expect(isOwnMessage(event)).toBe(false);
+	});
 });
 
 describe('EVENT_TYPES', () => {
