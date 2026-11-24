@@ -1,0 +1,68 @@
+{
+  "name": "n8n-nodes-photon",
+  "version": "0.1.0",
+  "description": "Send and receive iMessage, WhatsApp, SMS and Telegram messages in n8n through Photon",
+  "license": "MIT",
+  "keywords": [
+    "n8n-community-node-package",
+    "imessage",
+    "whatsapp",
+    "sms",
+    "telegram",
+    "phone",
+    "photon"
+  ],
+  "author": {
+    "name": "Photon",
+    "email": "support@photon.codes",
+    "url": "https://photon.codes"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/photon-hq/n8n.git"
+  },
+  "homepage": "https://github.com/photon-hq/n8n#readme",
+  "engines": {
+    "node": ">=20.15.0"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "test": "vitest run --maxWorkers=1",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
+    "scan": "n8n-node build && node scripts/scan-local.mjs",
+    "verify:english": "node scripts/verify-english.mjs",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run scan && npm run verify:english",
+    "release": "n8n-node release",
+    "prepublishOnly": "node scripts/generate-shrinkwrap.mjs && n8n-node prerelease"
+  },
+  "files": [
+    "dist",
+    "npm-shrinkwrap.json"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/PhotonOAuth2Api.credentials.js"
+    ],
+    "nodes": []
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "*",
+    "@n8n/scan-community-package": "*",
+    "eslint": "9.32.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.2",
+    "vitest": "^3.2.4"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
