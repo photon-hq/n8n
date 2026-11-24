@@ -48,7 +48,7 @@ export const FAILURE_REASONS: Record<string, string> = {
 	sender_not_authorized:
 		'This sender is not authorized for your Photon project. Send from a line that belongs to the project.',
 	sender_registration_required:
-		'This sender needs registration or verification before it can send. Complete it in the Photon dashboard.',
+		'This sender needs registration or verification before it can send. Complete it in the Photon Dashboard.',
 	sender_unavailable:
 		'This sender cannot send messages right now. Check the line setup, and contact Photon support if this keeps happening.',
 };

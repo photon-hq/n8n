@@ -127,19 +127,24 @@ function projectIdFrom(value: unknown): string | undefined {
 	return undefined;
 }
 
+/** From value meaning "the shared line the contact is assigned to". */
+export const SHARED_LINE = 'shared';
+
 /**
  * Builds a loadOptions method for the From dropdown of one channel.
  * When the project has no line for the channel, throws a NodeOperationError whose message says so
- * and whose description links to where to get one (the `emptyStateUrl`).
+ * and whose description links to where to get one (the `emptyState` URL).
  * Option values are resource IDs; read the handle with `resourceHandle` after fetching the resource.
+ *
+ * - `sharedLine`: offer "Shared Line (Automatic)" first (and only, when there is no dedicated line).
+ * - `allowEmpty`: return an empty list instead of throwing, for optional filters such as a
+ *   trigger's "Only These Lines" on a project that only uses shared lines.
  */
-/** From value meaning "the shared line the contact is assigned to". */
-export const SHARED_LINE = 'shared';
 
 export function makeGetLines(
 	platform: Platform,
 	emptyState: { message: string; url: string },
-	options: { sharedLine?: boolean } = {},
+	options: { sharedLine?: boolean; allowEmpty?: boolean } = {},
 ): (this: ILoadOptionsFunctions) => Promise<INodePropertyOptions[]> {
 	return async function (this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 		const projectId = projectIdFrom(this.getCurrentNodeParameter('project'));
@@ -161,6 +166,7 @@ export function makeGetLines(
 				]
 			: [];
 		if (lines.length === 0 && shared.length) return shared;
+		if (lines.length === 0 && options.allowEmpty) return [];
 		if (lines.length === 0) {
 			throw new NodeOperationError(this.getNode(), emptyState.message, {
 				description: `Get one here: ${emptyState.url}`,

@@ -141,7 +141,7 @@ export async function uploadBinary(
 
 	const attachment = await photonRequest<IDataObject>(ctx, {
 		method: 'POST',
-		path: `/v1/projects/${args.projectId}/attachments`,
+		path: `/v1/projects/${encodeURIComponent(args.projectId)}/attachments`,
 		rawBody: multipart.body,
 		headers: {
 			'Content-Type': multipart.contentType,

@@ -39,7 +39,7 @@ export interface ChannelDefinition {
 	emptyState: { message: string; url: string };
 	/**
 	 * Shared-line assignments API segment (`/platforms/<segment>/assignments`) when the channel
-	 * has shared lines and offers Add contact / Remove contact.
+	 * has shared lines and offers Contact > Add and Contact > Remove.
 	 */
 	assignmentsSegment?: 'imessage' | 'whatsapp';
 	/** Notice shown at the top of the trigger. */
@@ -99,7 +99,7 @@ export const IMESSAGE: ChannelDefinition = {
 	},
 	assignmentsSegment: 'imessage',
 	triggerNotice:
-		'On a shared line, add your phone number with the iMessage node\'s "Add Contact" action, then text the line from your phone to test this trigger.',
+		'On a shared line, add your phone number with the iMessage node\'s Contact > Add operation, then text the line from your phone to test this trigger.',
 	sendNotice:
 		'Shared lines can only reply to people who texted them first, and only in direct chats. To start conversations or send to groups, get a dedicated line.',
 };

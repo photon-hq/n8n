@@ -211,6 +211,8 @@ interface ExecutionCache {
 	senders: Map<string, Promise<{ senderId: string; handle: string }>>;
 	users: Map<string, Promise<string>>;
 	spaces: Map<string, Promise<{ spaceId: string; participantIds: string[] }>>;
+	/** Space ID → the project's line in it (see agentOfSpace). */
+	agents: Map<string, Promise<{ senderId: string; handle: string }>>;
 }
 
 /**
@@ -226,7 +228,7 @@ function executionCache(ctx: IExecuteFunctions): ExecutionCache {
 	const executionId = ctx.getExecutionId() ?? '';
 	let cache = executionCaches.get(executionId);
 	if (!cache) {
-		cache = { senders: new Map(), users: new Map(), spaces: new Map() };
+		cache = { senders: new Map(), users: new Map(), spaces: new Map(), agents: new Map() };
 		executionCaches.set(executionId, cache);
 		while (executionCaches.size > MAX_CACHED_EXECUTIONS) {
 			const oldest = executionCaches.keys().next().value as string;
@@ -304,7 +306,7 @@ export async function resolveSender(
 		return await cached(cache.senders, `${projectId}|telegram|${resourceId}`, async () => {
 			const space = await photonRequest<IDataObject>(ctx, {
 				method: 'GET',
-				path: `/v1/projects/${projectId}/spaces/${spaceId}`,
+				path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(spaceId)}`,
 			});
 			const participantIds = Array.isArray(space?.participantIds)
 				? (space.participantIds as string[])
@@ -312,7 +314,7 @@ export async function resolveSender(
 			for (const userId of participantIds) {
 				const user = await photonRequest<IDataObject>(ctx, {
 					method: 'GET',
-					path: `/v1/projects/${projectId}/users/${userId}`,
+					path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
 				});
 				if (user?.kind === 'agent' && userDetails(user).resourceId === resourceId) {
 					return { senderId: String(user.id), handle: String(user.handle ?? '') };
@@ -330,12 +332,12 @@ export async function resolveSender(
 		if (!handle) {
 			const resource = await photonRequest<PhotonResource>(ctx, {
 				method: 'GET',
-				path: `/v1/projects/${projectId}/platforms/resources/${resourceId}`,
+				path: `/v1/projects/${encodeURIComponent(projectId)}/platforms/resources/${encodeURIComponent(resourceId)}`,
 			});
 			if (resource?.state && resource.state !== 'active') {
 				throw fail(
 					'The selected line is not active.',
-					'Choose another line, or check its status in the Photon dashboard.',
+					'Choose another line, or check its status in the Photon Dashboard.',
 				);
 			}
 			if (Array.isArray(resource?.abilities) && !resource.abilities.includes(platform)) {
@@ -349,14 +351,14 @@ export async function resolveSender(
 
 		const user = await photonRequest<IDataObject>(ctx, {
 			method: 'POST',
-			path: `/v1/projects/${projectId}/users`,
+			path: `/v1/projects/${encodeURIComponent(projectId)}/users`,
 			body: { platform, handle },
 		});
 		const details = userDetails(user ?? {});
 		if (user?.kind !== 'agent' || typeof user.id !== 'string') {
 			throw fail(
 				'Photon does not recognize the selected line as a sender for this project.',
-				'Check that the line is assigned to this project in the Photon dashboard.',
+				'Check that the line is assigned to this project in the Photon Dashboard.',
 			);
 		}
 		if (
@@ -369,6 +371,37 @@ export async function resolveSender(
 			);
 		}
 		return { senderId: user.id, handle: String(user.handle ?? handle) };
+	});
+}
+
+/**
+ * The project's own line in a conversation: the participant that is an agent of this project.
+ * Lines of other projects are agents too, but carry `details.managedBy`, so they are skipped.
+ * Cached per execution.
+ */
+export async function agentOfSpace(
+	ctx: IExecuteFunctions,
+	projectId: string,
+	space: { id: string; participantIds?: string[] },
+	itemIndex?: number,
+): Promise<{ senderId: string; handle: string }> {
+	const cache = executionCache(ctx);
+	return await cached(cache.agents, `${projectId}|${space.id}`, async () => {
+		for (const userId of space.participantIds ?? []) {
+			const user = await photonRequest<IDataObject>(ctx, {
+				method: 'GET',
+				path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
+			});
+			if (user?.kind !== 'agent' || typeof user.id !== 'string') continue;
+			const managedBy = userDetails(user).managedBy;
+			if (managedBy !== undefined && managedBy !== null && managedBy !== '') continue;
+			return { senderId: user.id, handle: String(user.handle ?? '') };
+		}
+		throw new NodeOperationError(
+			ctx.getNode(),
+			"This conversation has no line from your project, so it can't be replied to.",
+			{ itemIndex },
+		);
 	});
 }
 
@@ -420,7 +453,7 @@ export async function resolveSpace(
 		const userId = await cached(cache.users, `${projectId}|${platform}|${handle}`, async () => {
 			const user = await photonRequest<IDataObject>(ctx, {
 				method: 'POST',
-				path: `/v1/projects/${projectId}/users`,
+				path: `/v1/projects/${encodeURIComponent(projectId)}/users`,
 				body: { platform, handle },
 			});
 			if (!user || typeof user.id !== 'string') {
@@ -445,7 +478,7 @@ export async function resolveSpace(
 	return await cached(cache.spaces, spaceKey, async () => {
 		const space = await photonRequest<IDataObject>(ctx, {
 			method: 'POST',
-			path: `/v1/projects/${projectId}/spaces`,
+			path: `/v1/projects/${encodeURIComponent(projectId)}/spaces`,
 			body: { platform, participantIds },
 			idempotencyKey: idempotencyKey({
 				executionId: ctx.getExecutionId(),

@@ -116,15 +116,23 @@ export async function photonRequest<T = unknown>(
 	}
 }
 
+/** Client-side filtering while paging: `keep` drops items, `done` stops after a page. */
+export interface PageFilter<T> {
+	keep: (item: T) => boolean;
+	done?: (page: T[]) => boolean;
+}
+
 /**
  * Follows `nextPageToken` (passed back as `pageToken`) and collects `itemsKey` from each page.
- * Keeps following while `nextPageToken` is present even if a page is empty. Stops at `limit` items.
+ * Keeps following while `nextPageToken` is present even if a page is empty. Stops at `limit` items,
+ * or when `filter.done` says so.
  */
 export async function photonPaginate<T = unknown>(
 	ctx: PhotonContext,
 	options: PhotonRequestOptions,
 	itemsKey: string,
 	limit?: number,
+	filter?: PageFilter<T>,
 ): Promise<T[]> {
 	const items: T[] = [];
 	const seenTokens = new Set<string>();
@@ -138,8 +146,10 @@ export async function photonPaginate<T = unknown>(
 			returnFullResponse: false,
 		});
 		const pageItems = page?.[itemsKey];
-		if (Array.isArray(pageItems)) items.push(...(pageItems as T[]));
+		const pageList = Array.isArray(pageItems) ? (pageItems as T[]) : [];
+		items.push(...(filter ? pageList.filter(filter.keep) : pageList));
 		if (limit !== undefined && items.length >= limit) return items.slice(0, limit);
+		if (filter?.done?.(pageList)) return items;
 		const next = page?.nextPageToken;
 		pageToken = typeof next === 'string' && next !== '' ? next : undefined;
 		// A server that hands back a token it already gave would loop forever.

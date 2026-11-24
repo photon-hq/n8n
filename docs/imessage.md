@@ -422,6 +422,6 @@ The node also retries on its own when Photon says it is busy: up to 3 times, wai
 
 Things to know:
 
-- Running the workflow again, or retrying a failed execution from the **Executions** list, is a new execution. It sends again.
-- **Options** > **Idempotency Key** replaces the built-in key. Sends with the same key are delivered once. Use an expression that is unique per message, for example `order-{{ $json.orderId }}`. A fixed value would deliver only the first message.
+- Running the workflow again, or retrying a failed execution from the **Executions** list, is a new execution with a new built-in key. Messages that were already sent are sent again.
+- **Options** > **Idempotency Key** replaces the built-in key. Sends with the same key are delivered once, across executions too. To make re-running a failed execution safe, set it to an expression based on an ID in the input that is unique per message, for example `order-{{ $json.orderId }}`. A fixed value would deliver only the first message.
 - Use visible ASCII characters, without spaces, and keep the key under 200 characters.

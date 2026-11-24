@@ -37,7 +37,8 @@ export class PhotonImessageTrigger implements INodeType {
 	methods = {
 		loadOptions: {
 			getProjects,
-			getLines: makeGetLines(IMESSAGE.platform, IMESSAGE.emptyState),
+			// Shared lines are not listed, so a shared-line-only project has nothing to pick here.
+			getLines: makeGetLines(IMESSAGE.platform, IMESSAGE.emptyState, { allowEmpty: true }),
 		},
 	};
 

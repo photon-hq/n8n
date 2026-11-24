@@ -265,7 +265,7 @@ export function buildActionProperties(
 			type: 'string',
 			default: '',
 			description:
-				'Sends with the same key are only delivered once. By default the node builds one from the execution, node and item, so "Retry on Fail" never sends twice.',
+				'Sends with the same key are only delivered once. By default the node builds one from the execution, node and item, so "Retry on Fail" never sends twice. Re-running a whole execution can send again; to prevent that, set this to an expression based on an ID in the input, such as an order ID.',
 		},
 	];
 	if (replyTo) {

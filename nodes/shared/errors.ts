@@ -24,29 +24,29 @@ export const PROBLEM_MESSAGES: Record<string, FriendlyError> = {
 	NOT_AUTHENTICATED: EXPIRED,
 	SHARED_LINE_NOT_ASSIGNED: {
 		message: "This contact isn't added to your shared line yet.",
-		description: 'Use the Add contact operation to add them first, then send again.',
+		description: 'Add them with Contact > Add first, then send again.',
 	},
 	SHARED_LINE_INBOUND_REQUIRED: {
 		message: 'Shared lines can only reply. This contact needs to text your line first.',
-		description: 'To start conversations yourself, get a dedicated line in the Photon dashboard.',
+		description: 'To start conversations yourself, get a dedicated line in the Photon Dashboard.',
 	},
 	SHARED_LINE_GROUP_UNSUPPORTED: {
 		message: "Shared lines can't send to groups.",
-		description: 'To message groups, get a dedicated line in the Photon dashboard.',
+		description: 'To message groups, get a dedicated line in the Photon Dashboard.',
 	},
 	SHARED_LINE_CAP_EXCEEDED: {
 		message: "Your plan's shared-line seats are full.",
 		description:
-			'Upgrade your plan in the Photon dashboard, or remove a contact from your shared line.',
+			'Upgrade your plan in the Photon Dashboard, or remove a contact from your shared line.',
 	},
 	BILLING_SUSPENDED: {
 		message: 'Sending is paused because of a billing problem on your Photon account.',
-		description: 'Update your billing details in the Photon dashboard to resume sending.',
+		description: 'Update your billing details in the Photon Dashboard to resume sending.',
 	},
 	SMS_CAMPAIGN_NOT_ELIGIBLE: {
 		message: "This number can't send SMS until it has an approved campaign.",
 		description:
-			'Register an SMS campaign for this number in the Photon dashboard and wait for it to be approved: https://app.photon.codes/organization/10dlc',
+			'Register an SMS campaign for this number in the Photon Dashboard and wait for it to be approved: https://app.photon.codes/organization/10dlc',
 	},
 	OPERATION_UNAVAILABLE: {
 		message: "This channel doesn't support this action.",

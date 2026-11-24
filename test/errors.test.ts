@@ -19,7 +19,7 @@ const CASES: Array<[code: string, status: number, message: RegExp, description: 
 		'SHARED_LINE_NOT_ASSIGNED',
 		403,
 		/^This contact isn't added to your shared line yet\.$/,
-		/Add contact operation/,
+		/Contact > Add/,
 	],
 	[
 		'SHARED_LINE_INBOUND_REQUIRED',

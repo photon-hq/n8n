@@ -1,3 +1,4 @@
+import { NodeOperationError } from 'n8n-workflow';
 import type {
 	IDataObject,
 	IHookFunctions,
@@ -137,6 +138,9 @@ export const triggerWebhookMethods = {
 		async create(this: IHookFunctions): Promise<boolean> {
 			const projectId = this.getNodeParameter('project') as string;
 			const events = this.getNodeParameter('events') as string[];
+			if (!Array.isArray(events) || events.length === 0) {
+				throw new NodeOperationError(this.getNode(), 'Choose at least one event in Trigger On.');
+			}
 			await createDestination(this, { projectId, events });
 			await storeLineHandles(this, projectId);
 			return true;

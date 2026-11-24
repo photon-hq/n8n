@@ -8,13 +8,14 @@ import { itemIdempotencyKey } from '../idempotency';
 import { assertSendLimits } from '../limits';
 import { SHARED_LINE } from '../pickers';
 import {
+	agentOfSpace,
 	normalizeHandle,
 	parseHandleList,
 	resolveSender,
 	resolveSpace,
 	toNodeOperationError,
 } from '../recipients';
-import { photonPaginate, photonRequest } from '../transport';
+import { photonPaginate, photonRequest, type PageFilter } from '../transport';
 import type { PhotonMessage, Platform } from '../types';
 
 interface SpaceInfo {
@@ -281,18 +282,43 @@ async function listMessages(
 	const limit = returnAll ? undefined : (ctx.getNodeParameter('limit', itemIndex) as number);
 	const filters = ctx.getNodeParameter('filters', itemIndex, {}) as IDataObject;
 	const qs: IDataObject = { orderBy: 'created_at', order: 'desc' };
-	if (filters.conversationId) qs.spaceId = filters.conversationId;
 	if (filters.direction) qs.direction = filters.direction;
-	if (filters.createdSince) qs.createdSince = new Date(filters.createdSince as string).toISOString();
-	if (channels.length === 1) qs.platform = channels[0].platform;
-	else qs.platform = selectedPlatform(ctx, channels, itemIndex);
 	if (limit) qs.pageSize = Math.min(limit, 100);
+	const createdSince = filters.createdSince
+		? new Date(filters.createdSince as string).toISOString()
+		: undefined;
+
+	const conversationId = String(filters.conversationId ?? '').trim();
+	let paging: PageFilter<PhotonMessage> | undefined;
+	if (conversationId) {
+		// The API lists one conversation only from a participant's point of view, and then takes
+		// no platform or time window: the project's line in it is the perspective, and Created
+		// After is applied here.
+		const space = await getSpace(ctx, projectId, conversationId);
+		pickChannel(ctx, channels, space.platform, itemIndex);
+		const { senderId } = await agentOfSpace(ctx, projectId, space, itemIndex);
+		qs.spaceId = space.id;
+		qs.perspectiveUserId = senderId;
+		if (createdSince) {
+			const since = Date.parse(createdSince);
+			const isRecent = (message: PhotonMessage) => Date.parse(message.createdAt) >= since;
+			// Newest first, so once a page ends before the bound, later pages are older still.
+			paging = {
+				keep: isRecent,
+				done: (page) => page.length > 0 && !isRecent(page[page.length - 1]),
+			};
+		}
+	} else {
+		if (createdSince) qs.createdSince = createdSince;
+		qs.platform = selectedPlatform(ctx, channels, itemIndex);
+	}
 
 	const messages = await photonPaginate<PhotonMessage>(
 		ctx,
 		{ method: 'GET', path: `/v1/projects/${encodeURIComponent(projectId)}/messages`, qs },
 		'items',
 		limit,
+		paging,
 	);
 	return messages.map(simplifyMessage);
 }
@@ -442,7 +468,7 @@ async function sharedLineFor(
 	if (!match?.assignedPhoneNumber) {
 		throw new NodeOperationError(ctx.getNode(), "This contact isn't added to your shared line yet.", {
 			itemIndex,
-			description: 'Add them with the "Add Contact" action first, then ask them to text the line.',
+			description: 'Add them with Contact > Add first, then ask them to text the line.',
 		});
 	}
 	return match.assignedPhoneNumber;
@@ -504,27 +530,6 @@ async function getSpace(ctx: IExecuteFunctions, projectId: string, spaceId: stri
 		method: 'GET',
 		path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(spaceId)}`,
 	});
-}
-
-/** The project's own (agent) participant of a conversation: the line that replies. */
-async function agentOfSpace(
-	ctx: IExecuteFunctions,
-	projectId: string,
-	space: SpaceInfo,
-	itemIndex: number,
-): Promise<{ senderId: string; handle: string }> {
-	for (const userId of space.participantIds ?? []) {
-		const user = await photonRequest<{ id: string; handle: string; kind: string }>(ctx, {
-			method: 'GET',
-			path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
-		});
-		if (user.kind === 'agent') return { senderId: user.id, handle: user.handle };
-	}
-	throw new NodeOperationError(
-		ctx.getNode(),
-		"This conversation has no line from your project, so it can't be replied to.",
-		{ itemIndex },
-	);
 }
 
 function simplifyMessage(message: PhotonMessage): IDataObject {

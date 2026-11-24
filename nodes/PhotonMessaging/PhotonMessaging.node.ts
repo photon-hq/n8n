@@ -18,7 +18,9 @@ async function getLines(this: ILoadOptionsFunctions): Promise<INodePropertyOptio
 	if (!channel) {
 		throw new NodeOperationError(this.getNode(), 'Choose a channel first.');
 	}
-	return await makeGetLines(channel.platform, channel.emptyState).call(this);
+	return await makeGetLines(channel.platform, channel.emptyState, {
+		sharedLine: Boolean(channel.assignmentsSegment),
+	}).call(this);
 }
 
 export class PhotonMessaging implements INodeType {
