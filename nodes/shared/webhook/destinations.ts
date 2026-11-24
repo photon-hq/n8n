@@ -201,7 +201,7 @@ export function destinationName(ctx: IHookFunctions): string {
 	// The limit counts characters (code points), not UTF-16 units.
 	const chars = Array.from(name);
 	return chars.length > DESTINATION_NAME_MAX_LENGTH
-		? `${chars.slice(0, DESTINATION_NAME_MAX_LENGTH - 1).join('')}…`
+		? `${chars.slice(0, DESTINATION_NAME_MAX_LENGTH - 3).join('')}...`
 		: name;
 }
 

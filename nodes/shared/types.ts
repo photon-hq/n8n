@@ -56,7 +56,7 @@ export interface PhotonMessage {
 	status: MessageStatus;
 	content: IDataObject & { type: string };
 	sentBy: IDataObject & { id?: string; handle?: string; kind?: 'human' | 'agent' };
-	space: IDataObject & { id: string; type?: string; participants?: IDataObject[] };
+	space: IDataObject & { id: string; kind?: string; participantIds?: string[] };
 	parentMessageId?: string;
 	addressedTo?: IDataObject;
 	receivedBy?: IDataObject;

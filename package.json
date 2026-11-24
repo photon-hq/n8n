@@ -48,7 +48,12 @@
     "credentials": [
       "dist/credentials/PhotonOAuth2Api.credentials.js"
     ],
-    "nodes": []
+    "nodes": [
+      "dist/nodes/PhotonImessage/PhotonImessage.node.js",
+      "dist/nodes/PhotonImessage/PhotonImessageTrigger.node.js",
+      "dist/nodes/PhotonMessaging/PhotonMessaging.node.js",
+      "dist/nodes/PhotonMessaging/PhotonMessagingTrigger.node.js"
+    ]
   },
   "devDependencies": {
     "@n8n/node-cli": "*",

@@ -1,0 +1,258 @@
+import type {
+	IDataObject,
+	IHookFunctions,
+	INodeProperties,
+	IWebhookFunctions,
+	IWebhookResponseData,
+} from 'n8n-workflow';
+import type { ChannelDefinition } from '../channels';
+import { asNodeError } from '../errors';
+import { resourceHandle } from '../pickers';
+import { photonRequest } from '../transport';
+import {
+	createDestination,
+	deleteDestination,
+	destinationExists,
+	getStoredDestination,
+} from '../webhook/destinations';
+import { EVENT_TYPES, flattenEvent, isOwnMessage, markSeen } from '../webhook/events';
+import { verifyWebhookSignature, WebhookVerificationError } from '../webhook/signature';
+import type { PhotonEvent, PhotonResource } from '../types';
+
+const LINE_HANDLES_KEY = 'lineHandles';
+
+/** Parameters of a trigger for `channels`. With several channels a channel filter is added. */
+export function buildTriggerProperties(
+	channels: ChannelDefinition[],
+	options: { multiChannel: boolean },
+): INodeProperties[] {
+	const single = channels.length === 1 ? channels[0] : undefined;
+	const properties: INodeProperties[] = [];
+
+	if (single?.triggerNotice) {
+		properties.push({
+			displayName: single.triggerNotice,
+			name: 'setupNotice',
+			type: 'notice',
+			default: '',
+		});
+	}
+
+	properties.push(
+		{
+			displayName: 'Project Name or ID',
+			name: 'project',
+			type: 'options',
+			typeOptions: { loadOptionsMethod: 'getProjects' },
+			required: true,
+			default: '',
+			description:
+				'Photon project to listen to. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+		},
+		{
+			displayName: 'Trigger On',
+			name: 'events',
+			type: 'multiOptions',
+			required: true,
+			options: [
+				{
+					name: 'New Message',
+					value: EVENT_TYPES.received,
+					description: 'Someone sent a message to one of your lines',
+				},
+				{
+					name: 'Delivered',
+					value: EVENT_TYPES.delivered,
+					description: 'A message you sent was delivered',
+				},
+				{
+					name: 'Failed',
+					value: EVENT_TYPES.failed,
+					description: 'A message you sent could not be delivered',
+				},
+			],
+			default: [EVENT_TYPES.received],
+		},
+	);
+
+	if (options.multiChannel) {
+		properties.push({
+			displayName: 'Channels',
+			name: 'channels',
+			type: 'multiOptions',
+			options: channels.map((channel) => ({ name: channel.displayName, value: channel.platform })),
+			default: [],
+			description: 'Only trigger for these channels. Leave empty for every channel.',
+		});
+	}
+
+	const triggerOptions: INodeProperties[] = [
+		{
+			displayName: 'Ignore Messages Sent by This Project',
+			name: 'ignoreOwn',
+			type: 'boolean',
+			default: true,
+			description:
+				'Whether to skip messages your own lines sent, so an auto-reply can never trigger itself',
+		},
+		{
+			displayName: 'Include Raw Event',
+			name: 'includeRaw',
+			type: 'boolean',
+			default: false,
+			description: 'Whether to add the full Photon event under "raw"',
+		},
+	];
+	if (single) {
+		triggerOptions.push({
+			displayName: 'Only These Lines Names or IDs',
+			name: 'lines',
+			type: 'multiOptions',
+			typeOptions: { loadOptionsMethod: 'getLines', loadOptionsDependsOn: ['project'] },
+			default: [],
+			description:
+				'Only trigger for messages to or from these lines. Leave empty for every line. Choose from the list, or specify IDs using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+		});
+	}
+	properties.push({
+		displayName: 'Options',
+		name: 'options',
+		type: 'collection',
+		placeholder: 'Add Option',
+		default: {},
+		options: triggerOptions.sort((a, b) => a.displayName.localeCompare(b.displayName)),
+	});
+
+	return properties;
+}
+
+/** Webhook lifecycle shared by every trigger. */
+export const triggerWebhookMethods = {
+	default: {
+		async checkExists(this: IHookFunctions): Promise<boolean> {
+			const projectId = this.getNodeParameter('project') as string;
+			const events = this.getNodeParameter('events') as string[];
+			return await destinationExists(this, { projectId, events });
+		},
+		async create(this: IHookFunctions): Promise<boolean> {
+			const projectId = this.getNodeParameter('project') as string;
+			const events = this.getNodeParameter('events') as string[];
+			await createDestination(this, { projectId, events });
+			await storeLineHandles(this, projectId);
+			return true;
+		},
+		async delete(this: IHookFunctions): Promise<boolean> {
+			return await deleteDestination(this);
+		},
+	},
+};
+
+/** Handles one delivery: verify, drop duplicates, filter, flatten. */
+export async function handleWebhook(
+	ctx: IWebhookFunctions,
+	channels: ChannelDefinition[],
+): Promise<IWebhookResponseData> {
+	const res = ctx.getResponseObject();
+	const req = ctx.getRequestObject();
+	const staticData = ctx.getWorkflowStaticData('node');
+	const stored = getStoredDestination(staticData);
+
+	if (!stored?.signingSecret) {
+		res.status(410).json({ error: 'This trigger is not active.' });
+		return { noWebhookResponse: true };
+	}
+
+	const rawBody: Buffer | undefined =
+		(req as unknown as { rawBody?: Buffer }).rawBody ?? (await readRawBody(req));
+	if (!rawBody) {
+		res.status(400).json({ error: 'Missing body.' });
+		return { noWebhookResponse: true };
+	}
+
+	let webhookId: string;
+	try {
+		({ webhookId } = verifyWebhookSignature(
+			rawBody,
+			ctx.getHeaderData() as Record<string, string | string[] | undefined>,
+			stored.signingSecret,
+		));
+	} catch (error) {
+		if (error instanceof WebhookVerificationError) {
+			res.status(401).json({ error: error.message });
+			return { noWebhookResponse: true };
+		}
+		throw asNodeError(ctx.getNode(), error);
+	}
+
+	if (markSeen(staticData, webhookId)) {
+		res.status(200).json({ received: true, duplicate: true });
+		return { noWebhookResponse: true };
+	}
+
+	let event: PhotonEvent;
+	try {
+		event = JSON.parse(rawBody.toString('utf8')) as PhotonEvent;
+	} catch {
+		res.status(400).json({ error: 'Body is not JSON.' });
+		return { noWebhookResponse: true };
+	}
+	// The signed webhook-id must be the event's own id, so a signed body can't be relabelled.
+	if (event.id !== webhookId) {
+		res.status(401).json({ error: 'webhook-id does not match the event.' });
+		return { noWebhookResponse: true };
+	}
+	const object = (event.data?.object ?? {}) as IDataObject;
+	const platform = object.platform as string | undefined;
+	const options = ctx.getNodeParameter('options', {}) as IDataObject;
+	const events = ctx.getNodeParameter('events', []) as string[];
+
+	const skip = (reason: string): IWebhookResponseData => {
+		res.status(200).json({ received: true, skipped: reason });
+		return { noWebhookResponse: true };
+	};
+
+	if (!events.includes(event.type)) return skip('event');
+	if (!platform || !channels.some((channel) => channel.platform === platform)) return skip('channel');
+	if (channels.length > 1) {
+		const only = ctx.getNodeParameter('channels', []) as string[];
+		if (only.length && !only.includes(platform)) return skip('channel');
+	}
+	if (options.ignoreOwn !== false && event.type === EVENT_TYPES.received && isOwnMessage(event)) {
+		return skip('own message');
+	}
+	const output = flattenEvent(event, { includeRaw: options.includeRaw === true });
+	const lineHandles = (staticData[LINE_HANDLES_KEY] as string[] | undefined) ?? [];
+	if (lineHandles.length) {
+		// The line is the recipient of a received message, and the sender of a sent one.
+		const line = event.type === EVENT_TYPES.received ? output.to : output.from;
+		if (!lineHandles.includes(String(line))) return skip('line');
+	}
+
+	return { workflowData: [ctx.helpers.returnJsonArray([output])] };
+}
+
+/** Resolves "Only These Lines" (resource IDs) to handles once, when the trigger activates. */
+async function storeLineHandles(ctx: IHookFunctions, projectId: string): Promise<void> {
+	const staticData = ctx.getWorkflowStaticData('node');
+	const options = ctx.getNodeParameter('options', {}) as IDataObject;
+	const lines = (options.lines as string[] | undefined) ?? [];
+	const handles: string[] = [];
+	for (const resourceId of lines) {
+		const resource = await photonRequest<PhotonResource>(ctx, {
+			method: 'GET',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/platforms/resources/${encodeURIComponent(resourceId)}`,
+		});
+		const handle = resourceHandle(resource);
+		if (handle) handles.push(handle);
+	}
+	staticData[LINE_HANDLES_KEY] = handles;
+}
+
+async function readRawBody(req: unknown): Promise<Buffer | undefined> {
+	const withReader = req as { readRawBody?: () => Promise<void>; rawBody?: Buffer };
+	if (typeof withReader.readRawBody === 'function') {
+		await withReader.readRawBody();
+		return withReader.rawBody;
+	}
+	return undefined;
+}

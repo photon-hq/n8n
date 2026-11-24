@@ -133,9 +133,13 @@ function projectIdFrom(value: unknown): string | undefined {
  * and whose description links to where to get one (the `emptyStateUrl`).
  * Option values are resource IDs; read the handle with `resourceHandle` after fetching the resource.
  */
+/** From value meaning "the shared line the contact is assigned to". */
+export const SHARED_LINE = 'shared';
+
 export function makeGetLines(
 	platform: Platform,
 	emptyState: { message: string; url: string },
+	options: { sharedLine?: boolean } = {},
 ): (this: ILoadOptionsFunctions) => Promise<INodePropertyOptions[]> {
 	return async function (this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 		const projectId = projectIdFrom(this.getCurrentNodeParameter('project'));
@@ -145,13 +149,28 @@ export function makeGetLines(
 			});
 		}
 		const lines = await listLines(this, projectId, platform);
+		// Shared lines are not project resources: each contact is assigned a line. Offer them as
+		// one automatic choice that sends from the line the contact is assigned to.
+		const shared: INodePropertyOptions[] = options.sharedLine
+			? [
+					{
+						name: 'Shared Line (Automatic)',
+						value: SHARED_LINE,
+						description: "Send from the shared line the contact is assigned to",
+					},
+				]
+			: [];
+		if (lines.length === 0 && shared.length) return shared;
 		if (lines.length === 0) {
 			throw new NodeOperationError(this.getNode(), emptyState.message, {
 				description: `Get one here: ${emptyState.url}`,
 			});
 		}
-		return lines
-			.map((line) => ({ name: lineLabel(line), value: line.resourceId }))
-			.sort((a, b) => a.name.localeCompare(b.name));
+		return [
+			...shared,
+			...lines
+				.map((line) => ({ name: lineLabel(line), value: line.resourceId }))
+				.sort((a, b) => a.name.localeCompare(b.name)),
+		];
 	};
 }

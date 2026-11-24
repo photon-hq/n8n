@@ -1,0 +1,519 @@
+import { NodeOperationError } from 'n8n-workflow';
+import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
+import { uploadBinary } from '../attachments';
+import { asNodeError } from '../errors';
+import { channelFor, type ChannelDefinition } from '../channels';
+import { content, buildSendBody } from '../content';
+import { itemIdempotencyKey } from '../idempotency';
+import { SHARED_LINE } from '../pickers';
+import {
+	normalizeHandle,
+	parseHandleList,
+	resolveSender,
+	resolveSpace,
+	toNodeOperationError,
+} from '../recipients';
+import { photonPaginate, photonRequest } from '../transport';
+import type { PhotonMessage, Platform } from '../types';
+
+interface SpaceInfo {
+	id: string;
+	platform: Platform;
+	participantIds: string[];
+}
+
+/**
+ * Runs an action node built for `channels`. With several channels (Messaging (Photon)) the
+ * channel comes from the `channel` parameter, or from the conversation when replying.
+ */
+export async function executeAction(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+): Promise<INodeExecutionData[][]> {
+	const items = ctx.getInputData();
+	const out: INodeExecutionData[] = [];
+
+	for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
+		try {
+			const resource = ctx.getNodeParameter('resource', itemIndex) as string;
+			const operation = ctx.getNodeParameter('operation', itemIndex) as string;
+			const projectId = ctx.getNodeParameter('project', itemIndex) as string;
+			const key = `${resource}.${operation}`;
+
+			let result: IDataObject | IDataObject[];
+			switch (key) {
+				case 'message.send':
+					result = await sendMessage(ctx, channels, projectId, itemIndex);
+					break;
+				case 'message.get':
+					result = await getMessage(ctx, projectId, itemIndex);
+					break;
+				case 'message.getAll':
+					result = await listMessages(ctx, channels, projectId, itemIndex);
+					break;
+				case 'message.markRead':
+					result = await markRead(ctx, projectId, itemIndex);
+					break;
+				case 'message.edit':
+				case 'message.delete':
+					result = await editOrDelete(ctx, operation, projectId, itemIndex);
+					break;
+				case 'contact.add':
+				case 'contact.remove':
+					result = await changeContact(ctx, channels, operation, projectId, itemIndex);
+					break;
+				case 'conversation.typing':
+					result = await setTyping(ctx, projectId, itemIndex);
+					break;
+				default:
+					throw new NodeOperationError(ctx.getNode(), `Unsupported operation "${key}"`, {
+						itemIndex,
+					});
+			}
+
+			const rows = Array.isArray(result) ? result : [result];
+			for (const json of rows) out.push({ json, pairedItem: { item: itemIndex } });
+		} catch (error) {
+			if (ctx.continueOnFail()) {
+				out.push({ json: { error: (error as Error).message }, pairedItem: { item: itemIndex } });
+				continue;
+			}
+			throw asNodeError(ctx.getNode(), error, itemIndex);
+		}
+	}
+	return [out];
+}
+
+// ── Send ──────────────────────────────────────────────────────────────────────
+
+async function sendMessage(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+): Promise<IDataObject> {
+	const sendTo = ctx.getNodeParameter('sendTo', itemIndex) as 'contact' | 'group' | 'conversation';
+	const from = ctx.getNodeParameter('from', itemIndex, '') as string;
+	const options = ctx.getNodeParameter('options', itemIndex, {}) as IDataObject;
+
+	let channel: ChannelDefinition;
+	let spaceId: string;
+	let senderId: string;
+	let fromHandle: string | undefined;
+	let toHandles: string[] = [];
+
+	if (sendTo === 'conversation') {
+		const conversationId = requireString(ctx, 'conversationId', itemIndex);
+		const space = await getSpace(ctx, projectId, conversationId);
+		channel = pickChannel(ctx, channels, space.platform, itemIndex);
+		spaceId = space.id;
+		if (from && from !== SHARED_LINE) {
+			({ senderId, handle: fromHandle } = await resolveSender(ctx, projectId, channel.platform, from, {
+				spaceId: space.id,
+				itemIndex,
+			}));
+		} else {
+			({ senderId, handle: fromHandle } = await agentOfSpace(ctx, projectId, space, itemIndex));
+		}
+	} else {
+		channel = pickChannel(ctx, channels, selectedPlatform(ctx, channels, itemIndex), itemIndex);
+		if (!from) {
+			throw new NodeOperationError(ctx.getNode(), 'Choose a line to send from in "From".', {
+				itemIndex,
+			});
+		}
+		const raw =
+			sendTo === 'group'
+				? parseHandleList(ctx.getNodeParameter('recipients', itemIndex) as string)
+				: [ctx.getNodeParameter('to', itemIndex) as string];
+		if (sendTo === 'group' && !channel.groups) {
+			throw new NodeOperationError(
+				ctx.getNode(),
+				`${channel.displayName} can't send to groups from n8n.`,
+				{ itemIndex },
+			);
+		}
+		try {
+			toHandles = raw.map((handle) => normalizeHandle(channel.platform, handle));
+		} catch (error) {
+			throw toNodeOperationError(ctx, error, itemIndex);
+		}
+		if (from === SHARED_LINE) {
+			if (sendTo === 'group' || toHandles.length !== 1) {
+				throw new NodeOperationError(ctx.getNode(), "Shared lines can't send to groups.", {
+					itemIndex,
+					description: 'Get a dedicated line to send to groups.',
+				});
+			}
+			const line = await sharedLineFor(ctx, channel, projectId, toHandles[0], itemIndex);
+			({ senderId, handle: fromHandle } = await resolveSender(ctx, projectId, channel.platform, SHARED_LINE, {
+				handle: line,
+				itemIndex,
+			}));
+		} else {
+			({ senderId, handle: fromHandle } = await resolveSender(ctx, projectId, channel.platform, from, {
+				itemIndex,
+			}));
+		}
+		({ spaceId } = await resolveSpace(ctx, {
+			projectId,
+			platform: channel.platform,
+			senderId,
+			handles: toHandles,
+			itemIndex,
+			operation: 'message.send',
+		}));
+	}
+
+	const kind = ctx.getNodeParameter('contentKind', itemIndex) as string;
+	if (!channel.contentKinds.includes(kind as never)) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`${channel.displayName} can't send this kind of content.`,
+			{ itemIndex },
+		);
+	}
+	const caption = channel.captions ? (ctx.getNodeParameter('caption', itemIndex, '') as string) : '';
+	const upload = async (binaryProperty: string, index: number) =>
+		await uploadBinary(ctx, {
+			projectId,
+			itemIndex,
+			binaryProperty,
+			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', `attachment:${index}`),
+		});
+
+	let body: IDataObject;
+	if (kind === 'text') {
+		const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
+		body = content.text(ctx.getNodeParameter('text', itemIndex) as string, format);
+	} else if (kind === 'file') {
+		const file = await upload(ctx.getNodeParameter('binaryProperty', itemIndex) as string, 0);
+		body = content.attachment(file.attachmentId, caption || undefined);
+	} else if (kind === 'voice') {
+		const file = await upload(ctx.getNodeParameter('binaryProperty', itemIndex) as string, 0);
+		body = content.voice(file.attachmentId);
+	} else {
+		const names = (ctx.getNodeParameter('albumBinaryProperties', itemIndex) as string)
+			.split(',')
+			.map((name) => name.trim())
+			.filter(Boolean);
+		if (names.length < 2 || names.length > 10) {
+			throw new NodeOperationError(ctx.getNode(), 'An album needs 2 to 10 files.', { itemIndex });
+		}
+		const parts: IDataObject[] = [];
+		for (const [index, name] of names.entries()) {
+			const file = await upload(name, index);
+			parts.push(content.attachment(file.attachmentId, index === 0 ? caption || undefined : undefined));
+		}
+		body = content.group(parts);
+	}
+
+	const request = buildSendBody({
+		spaceId,
+		senderId,
+		content: body,
+		parentMessageId: (options.replyToMessageId as string) || undefined,
+		telegram:
+			channel.platform === 'telegram' && options.telegramSendAsFile ? { sendAs: 'file' } : undefined,
+	});
+	const sent = await photonRequest<PhotonMessage>(ctx, {
+		method: 'POST',
+		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
+		body: request,
+		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', 'send'),
+	});
+
+	return {
+		messageId: sent.id,
+		conversationId: spaceId,
+		channel: channel.platform,
+		from: fromHandle,
+		to: toHandles.length ? toHandles : undefined,
+		status: sent.status === 'dispatched' ? 'sent' : sent.status,
+		sentAt: sent.createdAt,
+	};
+}
+
+// ── Messages by ID ────────────────────────────────────────────────────────────
+
+async function getMessage(ctx: IExecuteFunctions, projectId: string, itemIndex: number) {
+	const messageId = requireString(ctx, 'messageId', itemIndex);
+	const message = await photonRequest<PhotonMessage>(ctx, {
+		method: 'GET',
+		path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}`,
+	});
+	return simplifyMessage(message);
+}
+
+async function listMessages(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+) {
+	const returnAll = ctx.getNodeParameter('returnAll', itemIndex) as boolean;
+	const limit = returnAll ? undefined : (ctx.getNodeParameter('limit', itemIndex) as number);
+	const filters = ctx.getNodeParameter('filters', itemIndex, {}) as IDataObject;
+	const qs: IDataObject = { orderBy: 'created_at', order: 'desc' };
+	if (filters.conversationId) qs.spaceId = filters.conversationId;
+	if (filters.direction) qs.direction = filters.direction;
+	if (filters.createdSince) qs.createdSince = new Date(filters.createdSince as string).toISOString();
+	if (channels.length === 1) qs.platform = channels[0].platform;
+	else qs.platform = selectedPlatform(ctx, channels, itemIndex);
+	if (limit) qs.pageSize = Math.min(limit, 100);
+
+	const messages = await photonPaginate<PhotonMessage>(
+		ctx,
+		{ method: 'GET', path: `/v1/projects/${encodeURIComponent(projectId)}/messages`, qs },
+		'items',
+		limit,
+	);
+	return messages.map(simplifyMessage);
+}
+
+async function markRead(ctx: IExecuteFunctions, projectId: string, itemIndex: number) {
+	const messageId = requireString(ctx, 'messageId', itemIndex);
+	await photonRequest(ctx, {
+		method: 'POST',
+		path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.markRead'),
+	});
+	return { messageId, read: true };
+}
+
+async function editOrDelete(
+	ctx: IExecuteFunctions,
+	operation: string,
+	projectId: string,
+	itemIndex: number,
+) {
+	const messageId = requireString(ctx, 'messageId', itemIndex);
+	const original = await photonRequest<PhotonMessage>(ctx, {
+		method: 'GET',
+		path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}`,
+	});
+	const senderId = original.sentBy?.id;
+	if (!senderId || original.sentBy?.kind === 'human') {
+		throw new NodeOperationError(ctx.getNode(), 'Only messages your project sent can be changed.', {
+			itemIndex,
+		});
+	}
+	const body =
+		operation === 'edit'
+			? content.textUpdate(ctx.getNodeParameter('text', itemIndex) as string)
+			: content.messageDelete();
+	const sent = await photonRequest<PhotonMessage>(ctx, {
+		method: 'POST',
+		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
+		body: buildSendBody({
+			spaceId: original.space.id,
+			senderId,
+			content: body,
+			parentMessageId: messageId,
+		}),
+		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, `message.${operation}`),
+	});
+	return {
+		messageId,
+		conversationId: original.space.id,
+		[operation === 'edit' ? 'edited' : 'deleted']: true,
+		actionMessageId: sent.id,
+	};
+}
+
+// ── Contacts on shared lines ──────────────────────────────────────────────────
+
+interface Assignment {
+	assignmentId: string;
+	assignedPhoneNumber?: string;
+	handle: string;
+	platform?: string;
+	releasedAt?: string;
+	optIn?: IDataObject;
+}
+
+async function changeContact(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	operation: string,
+	projectId: string,
+	itemIndex: number,
+) {
+	const channel = channels.find((candidate) => candidate.assignmentsSegment);
+	if (!channel?.assignmentsSegment) {
+		throw new NodeOperationError(ctx.getNode(), 'This channel has no shared lines.', { itemIndex });
+	}
+	const base = `/v1/projects/${encodeURIComponent(projectId)}/platforms/${channel.assignmentsSegment}/assignments`;
+	let handle: string;
+	try {
+		handle = normalizeHandle(channel.platform, ctx.getNodeParameter('handle', itemIndex) as string);
+	} catch (error) {
+		throw toNodeOperationError(ctx, error, itemIndex);
+	}
+
+	if (operation === 'add') {
+		const fields = ctx.getNodeParameter('contactFields', itemIndex, {}) as IDataObject;
+		const body: IDataObject = { handle };
+		for (const field of ['email', 'firstName', 'lastName']) {
+			if (fields[field]) body[field] = fields[field];
+		}
+		const assignment = await photonRequest<Assignment>(ctx, {
+			method: 'POST',
+			path: base,
+			body,
+			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'contact.add'),
+		});
+		return {
+			contactId: assignment.assignmentId,
+			handle: assignment.handle,
+			lineNumber: assignment.assignedPhoneNumber,
+			waitingForFirstText: (assignment.optIn?.state as string | undefined) !== 'received',
+			instructions: assignment.assignedPhoneNumber
+				? `Text ${assignment.assignedPhoneNumber} from ${assignment.handle} to start the conversation.`
+				: undefined,
+		};
+	}
+
+	const assignments = await photonPaginate<Assignment>(
+		ctx,
+		{ method: 'GET', path: base, qs: { pageSize: 100 } },
+		'assignments',
+	);
+	const match = assignments.find((assignment) => assignment.handle === handle && !assignment.releasedAt);
+	if (!match) {
+		return { handle, removed: false, reason: 'This contact is not on your shared line.' };
+	}
+	await photonRequest(ctx, {
+		method: 'DELETE',
+		path: `${base}/${encodeURIComponent(match.assignmentId)}`,
+	});
+	return { handle, removed: true, contactId: match.assignmentId };
+}
+
+/** The shared line a contact is assigned to, from the assignments list. */
+async function sharedLineFor(
+	ctx: IExecuteFunctions,
+	channel: ChannelDefinition,
+	projectId: string,
+	handle: string,
+	itemIndex: number,
+): Promise<string> {
+	if (!channel.assignmentsSegment) {
+		throw new NodeOperationError(ctx.getNode(), `${channel.displayName} has no shared lines.`, {
+			itemIndex,
+		});
+	}
+	const assignments = await photonPaginate<Assignment>(
+		ctx,
+		{
+			method: 'GET',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/platforms/${channel.assignmentsSegment}/assignments`,
+			qs: { pageSize: 100 },
+		},
+		'assignments',
+	);
+	const match = assignments.find((assignment) => assignment.handle === handle && !assignment.releasedAt);
+	if (!match?.assignedPhoneNumber) {
+		throw new NodeOperationError(ctx.getNode(), "This contact isn't added to your shared line yet.", {
+			itemIndex,
+			description: 'Add them with the "Add Contact" action first, then ask them to text the line.',
+		});
+	}
+	return match.assignedPhoneNumber;
+}
+
+// ── Typing ────────────────────────────────────────────────────────────────────
+
+async function setTyping(ctx: IExecuteFunctions, projectId: string, itemIndex: number) {
+	const conversationId = requireString(ctx, 'conversationId', itemIndex);
+	const typing = ctx.getNodeParameter('typing', itemIndex) as boolean;
+	const space = await getSpace(ctx, projectId, conversationId);
+	const { senderId } = await agentOfSpace(ctx, projectId, space, itemIndex);
+	await photonRequest(ctx, {
+		method: 'POST',
+		path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(conversationId)}/typing`,
+		body: { senderId, typing },
+		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'conversation.typing', String(typing)),
+	});
+	return { conversationId, typing };
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function requireString(ctx: IExecuteFunctions, name: string, itemIndex: number): string {
+	const value = String(ctx.getNodeParameter(name, itemIndex, '') ?? '').trim();
+	if (!value) {
+		throw new NodeOperationError(ctx.getNode(), `"${name}" is empty.`, { itemIndex });
+	}
+	return value;
+}
+
+function selectedPlatform(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	itemIndex: number,
+): Platform {
+	if (channels.length === 1) return channels[0].platform;
+	return ctx.getNodeParameter('channel', itemIndex) as Platform;
+}
+
+function pickChannel(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	platform: string,
+	itemIndex: number,
+): ChannelDefinition {
+	const channel = channels.find((candidate) => candidate.platform === platform);
+	if (channel) return channel;
+	const other = channelFor(platform)?.displayName ?? platform;
+	throw new NodeOperationError(
+		ctx.getNode(),
+		`This conversation is on ${other}. Use the ${other} node or Messaging (Photon) to reply.`,
+		{ itemIndex },
+	);
+}
+
+async function getSpace(ctx: IExecuteFunctions, projectId: string, spaceId: string): Promise<SpaceInfo> {
+	return await photonRequest<SpaceInfo>(ctx, {
+		method: 'GET',
+		path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(spaceId)}`,
+	});
+}
+
+/** The project's own (agent) participant of a conversation: the line that replies. */
+async function agentOfSpace(
+	ctx: IExecuteFunctions,
+	projectId: string,
+	space: SpaceInfo,
+	itemIndex: number,
+): Promise<{ senderId: string; handle: string }> {
+	for (const userId of space.participantIds ?? []) {
+		const user = await photonRequest<{ id: string; handle: string; kind: string }>(ctx, {
+			method: 'GET',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
+		});
+		if (user.kind === 'agent') return { senderId: user.id, handle: user.handle };
+	}
+	throw new NodeOperationError(
+		ctx.getNode(),
+		"This conversation has no line from your project, so it can't be replied to.",
+		{ itemIndex },
+	);
+}
+
+function simplifyMessage(message: PhotonMessage): IDataObject {
+	const body = message.content as IDataObject;
+	return {
+		messageId: message.id,
+		conversationId: message.space?.id,
+		channel: message.platform,
+		status: message.status === 'dispatched' ? 'sent' : message.status,
+		direction: message.status === 'received' ? 'received' : 'sent',
+		from: message.sentBy?.handle,
+		text: typeof body.text === 'string' ? body.text : undefined,
+		contentType: body.type,
+		replyToMessageId: message.parentMessageId,
+		failureCode: message.failure?.code,
+		createdAt: message.createdAt,
+	};
+}

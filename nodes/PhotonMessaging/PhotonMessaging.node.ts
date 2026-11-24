@@ -1,0 +1,55 @@
+import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
+import type {
+	IExecuteFunctions,
+	ILoadOptionsFunctions,
+	INodeExecutionData,
+	INodePropertyOptions,
+	INodeType,
+	INodeTypeDescription,
+} from 'n8n-workflow';
+import { ALL_CHANNELS, channelFor } from '../shared/channels';
+import { buildActionProperties } from '../shared/factory/actionProperties';
+import { executeAction } from '../shared/factory/execute';
+import { getProjects, makeGetLines } from '../shared/pickers';
+
+async function getLines(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+	const platform = this.getCurrentNodeParameter('channel') as string;
+	const channel = channelFor(platform);
+	if (!channel) {
+		throw new NodeOperationError(this.getNode(), 'Choose a channel first.');
+	}
+	return await makeGetLines(channel.platform, channel.emptyState).call(this);
+}
+
+export class PhotonMessaging implements INodeType {
+	description: INodeTypeDescription = {
+		displayName: 'Messaging (Photon)',
+		name: 'photonMessaging',
+		icon: 'file:../shared/photon.svg',
+		group: ['output'],
+		version: 1,
+		subtitle: '={{$parameter["operation"] + ": " + $parameter["channel"]}}',
+		description:
+			'Send and receive iMessage, WhatsApp, SMS and Telegram messages from one node through Photon',
+		defaults: { name: 'Messaging (Photon)' },
+		usableAsTool: true,
+		inputs: [NodeConnectionTypes.Main],
+		outputs: [NodeConnectionTypes.Main],
+		credentials: [{ name: 'photonOAuth2Api', required: true }],
+		properties: buildActionProperties(
+			ALL_CHANNELS.map((channel) => ({
+				...channel,
+				operations: channel.operations.filter((op) =>
+					['message.send', 'message.get', 'message.getAll'].includes(op),
+				),
+			})),
+			{ multiChannel: true },
+		),
+	};
+
+	methods = { loadOptions: { getProjects, getLines } };
+
+	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+		return await executeAction(this, ALL_CHANNELS);
+	}
+}

@@ -1,4 +1,4 @@
-import { NodeApiError } from 'n8n-workflow';
+import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 import type { INode, JsonObject } from 'n8n-workflow';
 import type { Platform, PhotonProblem } from './types';
 
@@ -225,7 +225,7 @@ function validationIssues(problem: PhotonProblem): string | undefined {
 		const path = typeof issue.path === 'string' && issue.path !== '' ? `${issue.path}: ` : '';
 		return `${path}${typeof issue.message === 'string' ? issue.message : 'invalid value'}`;
 	});
-	if (issues.length > 10) lines.push(`…and ${issues.length - 10} more`);
+	if (issues.length > 10) lines.push(`...and ${issues.length - 10} more`);
 	return lines.join('\n');
 }
 
@@ -316,4 +316,17 @@ export function toNodeApiError(
 		httpCode: status !== undefined ? String(status) : undefined,
 		itemIndex: context?.itemIndex,
 	});
+}
+
+/**
+ * Returns `error` when it is already an n8n node error, otherwise wraps it in a
+ * NodeOperationError, so callers can rethrow without losing an API error's details.
+ */
+export function asNodeError(
+	node: INode,
+	error: unknown,
+	itemIndex?: number,
+): NodeApiError | NodeOperationError {
+	if (error instanceof NodeApiError || error instanceof NodeOperationError) return error;
+	return new NodeOperationError(node, error as Error, { itemIndex });
 }

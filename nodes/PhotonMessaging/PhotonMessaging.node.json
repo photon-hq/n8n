@@ -1,0 +1,11 @@
+{
+	"node": "n8n-nodes-photon.photonMessaging",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"alias": ["imessage", "whatsapp", "sms", "telegram", "text message", "chat", "ai agent", "photon"],
+	"resources": {
+		"credentialDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n" }],
+		"primaryDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n" }]
+	}
+}
