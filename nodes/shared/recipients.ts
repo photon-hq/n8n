@@ -1,6 +1,6 @@
 import type { IDataObject, IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
-import { idempotencyKey } from './idempotency';
+import { idempotencyKey, runIndexOf } from './idempotency';
 import { photonRequest } from './transport';
 import type { Platform, PhotonResource } from './types';
 
@@ -325,7 +325,7 @@ export async function resolveSender(
 		});
 	}
 
-	return await cached(cache.senders, `${projectId}|${platform}|${resourceId}`, async () => {
+	return await cached(cache.senders, `${projectId}|${platform}|${resourceId}|${options.handle ?? ''}`, async () => {
 		let handle = options.handle;
 		if (!handle) {
 			const resource = await photonRequest<PhotonResource>(ctx, {
@@ -451,6 +451,7 @@ export async function resolveSpace(
 				executionId: ctx.getExecutionId(),
 				nodeId: ctx.getNode().id,
 				itemIndex,
+				runIndex: runIndexOf(ctx, itemIndex),
 				operation: args.operation,
 				step: 'space',
 			}),
