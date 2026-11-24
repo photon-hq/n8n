@@ -1,21 +1,243 @@
 import type { IDataObject } from 'n8n-workflow';
 import type { PhotonEvent } from '../types';
 
+/** Event types the trigger subscribes to (Photon names). */
+export const EVENT_TYPES = {
+	received: 'message.received',
+	delivered: 'message.delivered',
+	failed: 'message.failed',
+} as const;
+
+/** Default size of the webhook-id de-duplication LRU kept in static data. */
+export const SEEN_WEBHOOK_IDS_MAX = 500;
+
+/**
+ * Friendly text for every `failure.code` in the 2026-07-01 messageFailureCatalog of
+ * @photon-hq/contracts. Producers and readers reject codes outside the catalog, but we still
+ * fall back to `failure.message` for forward compatibility.
+ */
+export const FAILURE_REASONS: Record<string, string> = {
+	message_blocked:
+		'The message was blocked by messaging policy. Review the content and whether this recipient may be messaged before trying again.',
+	message_blocked_by_carrier:
+		'The carrier blocked the message as spam. Pause sending, then review recipient consent and the message content before trying again.',
+	message_content_invalid:
+		'The message content is invalid. Correct the content or its encoding and try again.',
+	message_delivery_failed:
+		'The message could not be delivered to every recipient. Check the outcome before resending; do not automatically resend a whole group message.',
+	message_expired:
+		'The message expired before it could be delivered. Check whether sending a new message is still appropriate.',
+	message_failed:
+		'Photon could not complete the message. Check the outcome or contact Photon support before resending.',
+	message_rate_limited:
+		'The message could not be sent within the available sending limits. Slow down the sending rate before trying again.',
+	message_rejected:
+		'The message was rejected. Review the request, and contact Photon support if needed.',
+	message_submission_unknown:
+		'Photon could not confirm whether the message was sent. Do not resend automatically; check the outcome first.',
+	message_too_large: 'The message is larger than the supported size limit. Make it smaller.',
+	message_type_unsupported:
+		'This type of message is not supported between this sender and recipient. Use a supported message type.',
+	messaging_unavailable:
+		'Photon messaging is currently unavailable. Contact Photon support if this keeps happening.',
+	recipient_invalid: 'The recipient address is invalid. Correct the phone number or handle.',
+	recipient_opted_out:
+		'The recipient has opted out of messages. Stop sending to them until they opt back in.',
+	recipient_unreachable:
+		'The recipient could not be reached. Check the address, that it can be reached, and that it supports this channel.',
+	sender_not_authorized:
+		'This sender is not authorized for your Photon project. Send from a line that belongs to the project.',
+	sender_registration_required:
+		'This sender needs registration or verification before it can send. Complete it in the Photon dashboard.',
+	sender_unavailable:
+		'This sender cannot send messages right now. Check the line setup, and contact Photon support if this keeps happening.',
+};
+
+const TELEGRAM_START_CHAT =
+	'The person has not started a chat with your Telegram bot, or has blocked it. Telegram bots can only message people who have opened the bot and pressed Start first.';
+
+/** Platform-specific overrides, keyed by platform then failure code. */
+const PLATFORM_FAILURE_REASONS: Record<string, Record<string, string>> = {
+	whatsapp_business: {
+		recipient_unreachable:
+			"The recipient could not be reached. On WhatsApp Business this usually means Meta's 24-hour customer service window has closed: you can only send free-form messages within 24 hours of the person's last message. Outside that window, send an approved template message instead.",
+	},
+	telegram: {
+		sender_not_authorized: TELEGRAM_START_CHAT,
+		recipient_unreachable: TELEGRAM_START_CHAT,
+	},
+};
+
+/** Friendly text for a failure code, with platform-specific advice where it matters. */
+export function failureReason(
+	code: string | undefined,
+	platform: string | undefined,
+	fallback?: string,
+): string | undefined {
+	if (!code) return fallback;
+	return (
+		(platform ? PLATFORM_FAILURE_REASONS[platform]?.[code] : undefined) ??
+		FAILURE_REASONS[code] ??
+		fallback ??
+		code
+	);
+}
+
+type Obj = Record<string, unknown>;
+
+function asObject(value: unknown): Obj | undefined {
+	return value !== null && typeof value === 'object' && !Array.isArray(value)
+		? (value as Obj)
+		: undefined;
+}
+
+function asString(value: unknown): string | undefined {
+	return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+function asNumber(value: unknown): number | undefined {
+	return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** Leaf content parts: the content itself, or the parts of a `group` (album / text + media). */
+function contentParts(content: Obj | undefined): Obj[] {
+	if (!content) return [];
+	if (content.type === 'group' && Array.isArray(content.parts)) {
+		return content.parts.map(asObject).filter((part): part is Obj => part !== undefined);
+	}
+	return [content];
+}
+
+function attachmentOf(part: Obj): IDataObject | undefined {
+	if (part.type !== 'attachment' && part.type !== 'voice') return undefined;
+	const attachmentId = asString(part.attachmentId);
+	if (!attachmentId) return undefined;
+	// Message events only carry the attachment ID; contentType, filename and sizeBytes live on
+	// the Attachment resource (GET /v1/projects/{id}/attachments/{attachmentId}). We pass them
+	// through when a producer includes them and otherwise leave them null.
+	const meta = asObject(part.metadata);
+	const attachmentMeta = asObject(meta?.attachment);
+	return {
+		attachmentId,
+		type: part.type,
+		contentType: asString(part.contentType) ?? asString(attachmentMeta?.contentType) ?? null,
+		filename: asString(part.filename) ?? asString(attachmentMeta?.filename) ?? null,
+		sizeBytes: asNumber(part.sizeBytes) ?? asNumber(attachmentMeta?.sizeBytes) ?? null,
+	};
+}
+
+/**
+ * The time the event's fact happened: receivedAt for inbound messages, otherwise the
+ * timestamp matching the Message status (deliveredAt, failedAt, ...), else the event time.
+ */
+function eventTime(message: Obj, event: PhotonEvent): string | undefined {
+	const timestamps = asObject(message.timestamps) ?? {};
+	const status = asString(message.status);
+	return (
+		asString(timestamps.receivedAt) ??
+		(status ? asString(timestamps[`${status}At`]) : undefined) ??
+		asString(event.timestamp)
+	);
+}
+
 /**
  * Flattens a message.* event into the plan's trigger output:
  * { event, channel, conversationId, messageId, from, to, text, attachments, isGroup, receivedAt,
  *   status, failureCode?, failureReason?, replyToMessageId? }.
  * failureReason is friendly text for failure.code (including the WhatsApp 24-hour window and
  * Telegram bot-not-started cases).
+ *
+ * Field sources (Message = event.data.object):
+ * - from: Message.sentBy.handle. Inbound: the person; outbound (delivered/failed): your line.
+ * - to: inbound → Message.receivedBy.handle (your line); outbound → Message.addressedTo.handle
+ *   (the recipient). The API only sets receivedBy on received Messages and addressedTo on the
+ *   others. Space snapshots list participant IDs only, never handles, so they cannot fill `to`.
+ * - text: `text` / `text.update` content, or those parts of a `group` joined with newlines.
+ * - attachments: `attachment` / `voice` content, or all such parts of a `group`.
+ * - isGroup: Message.space.kind === 'group' (kinds seen: direct, group, thread).
  */
-export function flattenEvent(_event: PhotonEvent, _options?: { includeRaw?: boolean }): IDataObject {
-	throw new Error('not implemented');
+export function flattenEvent(
+	event: PhotonEvent,
+	options: { includeRaw?: boolean } = {},
+): IDataObject {
+	const message = asObject(event.data?.object) ?? {};
+	const sentBy = asObject(message.sentBy);
+	const receivedBy = asObject(message.receivedBy);
+	const addressedTo = asObject(message.addressedTo);
+	const space = asObject(message.space);
+	const platform = asString(message.platform);
+	const status = asString(message.status);
+
+	const counterpart = status === 'received' ? receivedBy : addressedTo;
+	const to = asString(counterpart?.handle) ?? asString((receivedBy ?? addressedTo)?.handle);
+
+	const parts = contentParts(asObject(message.content));
+	const texts = parts
+		.filter((part) => part.type === 'text' || part.type === 'text.update')
+		.map((part) => asString(part.text))
+		.filter((text): text is string => text !== undefined);
+	const attachments = parts
+		.map(attachmentOf)
+		.filter((attachment): attachment is IDataObject => attachment !== undefined);
+
+	const spaceKind = asString(space?.kind) ?? asString(space?.type);
+
+	const output: IDataObject = {
+		event: event.type,
+		channel: platform ?? null,
+		conversationId: asString(space?.id) ?? null,
+		messageId: asString(message.id) ?? null,
+		from: asString(sentBy?.handle) ?? null,
+		to: to ?? null,
+		text: texts.length ? texts.join('\n') : null,
+		attachments,
+		isGroup: spaceKind === 'group',
+		receivedAt: eventTime(message, event) ?? null,
+		status: status ?? null,
+	};
+
+	const failure = asObject(message.failure);
+	if (failure) {
+		const code = asString(failure.code);
+		output.failureCode = code ?? null;
+		output.failureReason = failureReason(code, platform, asString(failure.message)) ?? null;
+	}
+
+	const parentMessageId = asString(message.parentMessageId);
+	if (parentMessageId) output.replyToMessageId = parentMessageId;
+
+	if (options.includeRaw) output.raw = event as unknown as IDataObject;
+
+	return output;
+}
+
+/**
+ * True when the Message was sent by one of this project's lines (sentBy.kind === 'agent'),
+ * for the trigger's "ignore messages sent by this project" option.
+ */
+export function isOwnMessage(event: PhotonEvent): boolean {
+	const sentBy = asObject(asObject(event.data?.object)?.sentBy);
+	return sentBy?.kind === 'agent';
 }
 
 /**
  * Remembers recent webhook-ids in `staticData.seenWebhookIds` (LRU, max 500).
  * Returns true if the id was already seen.
  */
-export function markSeen(_staticData: IDataObject, _webhookId: string, _max?: number): boolean {
-	throw new Error('not implemented');
+export function markSeen(
+	staticData: IDataObject,
+	webhookId: string,
+	max: number = SEEN_WEBHOOK_IDS_MAX,
+): boolean {
+	const seen = Array.isArray(staticData.seenWebhookIds)
+		? (staticData.seenWebhookIds as unknown[]).filter((id): id is string => typeof id === 'string')
+		: [];
+	const index = seen.indexOf(webhookId);
+	const wasSeen = index !== -1;
+	if (wasSeen) seen.splice(index, 1);
+	seen.push(webhookId);
+	const limit = Math.max(1, Math.floor(max));
+	if (seen.length > limit) seen.splice(0, seen.length - limit);
+	staticData.seenWebhookIds = seen;
+	return wasSeen;
 }
