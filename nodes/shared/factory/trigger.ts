@@ -224,8 +224,15 @@ export async function handleWebhook(
 	const lineHandles = (staticData[LINE_HANDLES_KEY] as string[] | undefined) ?? [];
 	if (lineHandles.length) {
 		// The line is the recipient of a received message, and the sender of a sent one.
-		const line = event.type === EVENT_TYPES.received ? output.to : output.from;
-		if (!lineHandles.includes(String(line))) return skip('line');
+		const received = event.type === EVENT_TYPES.received;
+		const line = received ? output.to : output.from;
+		// A Telegram bot's user handle is its numeric ID, not the username the line lists, so the
+		// line user's details.resourceId (set for every dedicated line) is matched too.
+		const lineUser = (received ? object.receivedBy : object.sentBy) as IDataObject | undefined;
+		const resourceId = (lineUser?.details as IDataObject | undefined)?.resourceId;
+		const lines = (options.lines as string[] | undefined) ?? [];
+		const byResource = typeof resourceId === 'string' && lines.includes(resourceId);
+		if (!lineHandles.includes(String(line)) && !byResource) return skip('line');
 	}
 
 	return { workflowData: [ctx.helpers.returnJsonArray([output])] };

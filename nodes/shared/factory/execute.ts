@@ -5,6 +5,7 @@ import { asNodeError } from '../errors';
 import { channelFor, type ChannelDefinition } from '../channels';
 import { content, buildSendBody } from '../content';
 import { itemIdempotencyKey } from '../idempotency';
+import { assertSendLimits } from '../limits';
 import { SHARED_LINE } from '../pickers';
 import {
 	normalizeHandle,
@@ -117,6 +118,18 @@ async function sendMessage(
 		}
 	} else {
 		channel = pickChannel(ctx, channels, selectedPlatform(ctx, channels, itemIndex), itemIndex);
+		if (channel.startsConversations === false) {
+			throw new NodeOperationError(
+				ctx.getNode(),
+				channel.replyOnlyMessage ??
+					`${channel.displayName} can only reply in existing conversations.`,
+				{
+					itemIndex,
+					description:
+						'Set "Send To" to "This Conversation" and reply to a message your trigger received.',
+				},
+			);
+		}
 		if (!from) {
 			throw new NodeOperationError(ctx.getNode(), 'Choose a line to send from in "From".', {
 				itemIndex,
@@ -174,6 +187,17 @@ async function sendMessage(
 		);
 	}
 	const caption = channel.captions ? (ctx.getNodeParameter('caption', itemIndex, '') as string) : '';
+	const sendAsFile = channel.platform === 'telegram' && options.telegramSendAsFile === true;
+	const binaryProperties =
+		kind === 'album'
+			? (ctx.getNodeParameter('albumBinaryProperties', itemIndex) as string)
+					.split(',')
+					.map((name) => name.trim())
+					.filter(Boolean)
+			: kind === 'file' || kind === 'voice'
+				? [ctx.getNodeParameter('binaryProperty', itemIndex) as string]
+				: [];
+	await assertSendLimits(ctx, channel, { itemIndex, kind, caption, binaryProperties, sendAsFile });
 	const upload = async (binaryProperty: string, index: number) =>
 		await uploadBinary(ctx, {
 			projectId,
@@ -187,21 +211,14 @@ async function sendMessage(
 		const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
 		body = content.text(ctx.getNodeParameter('text', itemIndex) as string, format);
 	} else if (kind === 'file') {
-		const file = await upload(ctx.getNodeParameter('binaryProperty', itemIndex) as string, 0);
+		const file = await upload(binaryProperties[0], 0);
 		body = content.attachment(file.attachmentId, caption || undefined);
 	} else if (kind === 'voice') {
-		const file = await upload(ctx.getNodeParameter('binaryProperty', itemIndex) as string, 0);
+		const file = await upload(binaryProperties[0], 0);
 		body = content.voice(file.attachmentId);
 	} else {
-		const names = (ctx.getNodeParameter('albumBinaryProperties', itemIndex) as string)
-			.split(',')
-			.map((name) => name.trim())
-			.filter(Boolean);
-		if (names.length < 2 || names.length > 10) {
-			throw new NodeOperationError(ctx.getNode(), 'An album needs 2 to 10 files.', { itemIndex });
-		}
 		const parts: IDataObject[] = [];
-		for (const [index, name] of names.entries()) {
+		for (const [index, name] of binaryProperties.entries()) {
 			const file = await upload(name, index);
 			parts.push(content.attachment(file.attachmentId, index === 0 ? caption || undefined : undefined));
 		}
@@ -213,13 +230,13 @@ async function sendMessage(
 		senderId,
 		content: body,
 		parentMessageId: (options.replyToMessageId as string) || undefined,
-		telegram:
-			channel.platform === 'telegram' && options.telegramSendAsFile ? { sendAs: 'file' } : undefined,
+		telegram: sendAsFile ? { sendAs: 'file' } : undefined,
 	});
 	const sent = await photonRequest<PhotonMessage>(ctx, {
 		method: 'POST',
 		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
 		body: request,
+		platform: channel.platform,
 		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', 'send'),
 	});
 
