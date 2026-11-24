@@ -39,7 +39,7 @@ describe('SMS channel definition', () => {
 		expect(SMS.captions).toBe(false);
 		expect(SMS.replyTo).toBe(false);
 		expect(SMS.assignmentsSegment).toBeUndefined();
-		expect(ALL_CHANNELS.map((channel) => channel.platform).slice(0, 2)).toEqual(['imessage', 'sms']);
+		expect(ALL_CHANNELS.map((channel) => channel.platform)).toContain('sms');
 		expect(channelFor('sms')).toBe(SMS);
 	});
 

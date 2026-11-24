@@ -105,10 +105,37 @@ export const SMS: ChannelDefinition = {
 };
 
 /**
+ * WhatsApp Business (Meta Cloud API) through Photon. Numbers are connected in the Photon Dashboard,
+ * because Meta's sign-up popup can't run inside n8n. The send path takes text and replies only
+ * (whatsapp-business-platform-plugin `contentTypes: ["text"]`), so images, Mark as read and typing
+ * are not offered. There are no shared lines and no groups.
+ */
+export const WHATSAPP: ChannelDefinition = {
+	platform: 'whatsapp_business',
+	displayName: 'WhatsApp Business',
+	noun: 'WhatsApp message',
+	operations: ['message.send', 'message.get', 'message.getAll'],
+	contentKinds: ['text'],
+	groups: false,
+	maxRecipients: 1,
+	captions: false,
+	toPlaceholder: '+14155550123',
+	emptyState: {
+		message:
+			"This project has no WhatsApp Business number yet. Connect one in the Photon Dashboard: Meta's sign-up window can't open inside n8n.",
+		url: `${DASHBOARD}/project/platforms/whatsapp-business`,
+	},
+	triggerNotice:
+		'To test this trigger, send a WhatsApp message from your phone to your WhatsApp Business number.',
+	sendNotice:
+		"WhatsApp only allows messages within 24 hours of the contact's last message. Outside that window the send still succeeds here, then fails: the trigger's \"Failed\" event explains why.",
+};
+
+/**
  * Every channel, in the order the Messaging (Photon) node lists them.
  * Channel issues add their definition here.
  */
-export const ALL_CHANNELS: ChannelDefinition[] = [IMESSAGE, SMS];
+export const ALL_CHANNELS: ChannelDefinition[] = [IMESSAGE, WHATSAPP, SMS];
 
 export function channelFor(platform: string): ChannelDefinition | undefined {
 	return ALL_CHANNELS.find((channel) => channel.platform === platform);
