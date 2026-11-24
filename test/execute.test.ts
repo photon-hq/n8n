@@ -147,6 +147,30 @@ describe('sendMessage', () => {
 });
 
 describe('agentOfSpace', () => {
+	it("prefers this project's dedicated line over a shared line in the same conversation", async () => {
+		const { ctx } = fakeContext([
+			{ id: OTHER_LINE_USER, kind: 'agent', handle: '+1888', details: { type: 'shared' } },
+			{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } },
+		]);
+		const space = { id: SPACE, participantIds: [OTHER_LINE_USER, LINE_USER] };
+		await expect(agentOfSpace(ctx as never, PROJECT, space, 0)).resolves.toEqual({
+			senderId: LINE_USER,
+			handle: LINE_NUMBER,
+		});
+	});
+
+	it('falls back to a shared line when the conversation has no dedicated line', async () => {
+		const { ctx } = fakeContext([
+			{ id: HUMAN, kind: 'human', handle: TO },
+			{ id: LINE_USER, kind: 'agent', handle: SHARED_NUMBER, details: { type: 'shared' } },
+		]);
+		const space = { id: SPACE, participantIds: [HUMAN, LINE_USER] };
+		await expect(agentOfSpace(ctx as never, PROJECT, space, 0)).resolves.toEqual({
+			senderId: LINE_USER,
+			handle: SHARED_NUMBER,
+		});
+	});
+
 	it('looks a conversation up once per execution', async () => {
 		const { ctx, calls } = fakeContext([
 			{ id: HUMAN, kind: 'human', handle: TO },

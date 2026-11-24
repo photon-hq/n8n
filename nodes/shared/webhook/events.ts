@@ -221,12 +221,16 @@ export function flattenEvent(
 }
 
 /**
- * True when the Message was sent by one of this project's lines (sentBy.kind === 'agent'),
+ * True when the Message was sent by one of this project's lines (sentBy.kind === 'agent' and no
+ * details.managedBy),
  * for the trigger's "ignore messages sent by this project" option.
  */
 export function isOwnMessage(event: PhotonEvent): boolean {
 	const sentBy = asObject(asObject(event.data?.object)?.sentBy);
-	return sentBy?.kind === 'agent';
+	if (sentBy?.kind !== 'agent') return false;
+	// Lines of other Photon projects are agents too, marked with details.managedBy.
+	const managedBy = asObject(sentBy.details)?.managedBy;
+	return managedBy === undefined || managedBy === null || managedBy === '';
 }
 
 /**

@@ -375,8 +375,11 @@ export async function resolveSender(
 }
 
 /**
- * The project's own line in a conversation: the participant that is an agent of this project.
- * Lines of other projects are agents too, but carry `details.managedBy`, so they are skipped.
+ * The project's own line in a conversation, used as sender or perspective.
+ * - A dedicated line of this project exposes `details.resourceId`; it wins.
+ * - Lines of other projects carry `details.managedBy` and are skipped.
+ * - Shared lines expose neither (`details.type: "shared"`), so one is used only when the
+ *   conversation has no dedicated line of this project.
  * Cached per execution.
  */
 export async function agentOfSpace(
@@ -387,16 +390,22 @@ export async function agentOfSpace(
 ): Promise<{ senderId: string; handle: string }> {
 	const cache = executionCache(ctx);
 	return await cached(cache.agents, `${projectId}|${space.id}`, async () => {
+		let shared: { senderId: string; handle: string } | undefined;
 		for (const userId of space.participantIds ?? []) {
 			const user = await photonRequest<IDataObject>(ctx, {
 				method: 'GET',
 				path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
 			});
 			if (user?.kind !== 'agent' || typeof user.id !== 'string') continue;
-			const managedBy = userDetails(user).managedBy;
-			if (managedBy !== undefined && managedBy !== null && managedBy !== '') continue;
-			return { senderId: user.id, handle: String(user.handle ?? '') };
+			const details = userDetails(user);
+			if (details.managedBy !== undefined && details.managedBy !== null && details.managedBy !== '') {
+				continue;
+			}
+			const agent = { senderId: user.id, handle: String(user.handle ?? '') };
+			if (typeof details.resourceId === 'string' && details.resourceId !== '') return agent;
+			shared ??= agent;
 		}
+		if (shared) return shared;
 		throw new NodeOperationError(
 			ctx.getNode(),
 			"This conversation has no line from your project, so it can't be replied to.",

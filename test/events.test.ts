@@ -312,6 +312,13 @@ describe('isOwnMessage', () => {
 		const malformed = { ...received('sms', TEXT), data: { projectId: PROJECT, object: {} } };
 		expect(isOwnMessage(malformed)).toBe(false);
 	});
+
+	it("is false for another project's line, which carries details.managedBy", () => {
+		const event = received('imessage', TEXT);
+		const object = event.data.object as Record<string, unknown>;
+		object.sentBy = { id: 'pho_usr_x', handle: '+18885550100', kind: 'agent', details: { managedBy: 'pair_1' } };
+		expect(isOwnMessage(event)).toBe(false);
+	});
 });
 
 describe('EVENT_TYPES', () => {
