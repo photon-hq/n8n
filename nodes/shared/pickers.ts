@@ -1,36 +1,157 @@
+import { NodeOperationError } from 'n8n-workflow';
 import type { ILoadOptionsFunctions, INodePropertyOptions } from 'n8n-workflow';
+import { photonPaginate, photonRequest } from './transport';
 import type { Platform, PhotonResource } from './types';
+
+interface CurrentOrganization {
+	organizationId: string;
+	name: string;
+}
+
+interface Project {
+	projectId: string;
+	name: string;
+	slug?: string;
+}
 
 /**
  * Project dropdown: GET /v1/organizations/current, then GET /v1/organizations/{id}/projects (paged).
  * Option name is the project name, value is the `pho_prj_` ID.
  */
 export async function getProjects(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-	throw new Error('not implemented');
+	const organization = await photonRequest<CurrentOrganization>(this, {
+		method: 'GET',
+		path: '/v1/organizations/current',
+	});
+	const projects = await photonPaginate<Project>(
+		this,
+		{
+			method: 'GET',
+			path: `/v1/organizations/${encodeURIComponent(organization.organizationId)}/projects`,
+			qs: { pageSize: 100 },
+		},
+		'projects',
+	);
+	return projects
+		.map((project) => ({
+			name: project.name || project.projectId,
+			value: project.projectId,
+			...(project.slug ? { description: project.slug } : {}),
+		}))
+		.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Lists active resources for the selected project that have `ability` (= the platform value). */
 export async function listLines(
-	_ctx: ILoadOptionsFunctions,
-	_projectId: string,
-	_platform: Platform,
+	ctx: ILoadOptionsFunctions,
+	projectId: string,
+	platform: Platform,
 ): Promise<PhotonResource[]> {
-	throw new Error('not implemented');
+	const resources = await photonPaginate<PhotonResource>(
+		ctx,
+		{
+			method: 'GET',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/platforms/resources`,
+			qs: { ability: platform, state: 'active', pageSize: 200 },
+		},
+		'resources',
+	);
+	// The server filters already; this guards against a response that ignored a filter.
+	return resources.filter(
+		(resource) =>
+			resource.state === 'active' &&
+			(!Array.isArray(resource.abilities) || resource.abilities.includes(platform)),
+	);
 }
 
-/** Human label for a line: its phone number, email or bot username from `detail`, plus "(shared)" for shared lines. */
-export function lineLabel(_resource: PhotonResource): string {
-	throw new Error('not implemented');
+function detailString(resource: PhotonResource, key: string): string | undefined {
+	const value = resource.detail?.[key];
+	return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+/**
+ * The line's own handle: its phone number (iMessage `cosmos_line`, SMS `voip_line`,
+ * WhatsApp Business `whatsapp_sender`), its bot username without `@` (`telegram_bot`)
+ * or its domain (`email_domain`). Undefined when the detail has none.
+ */
+export function resourceHandle(resource: PhotonResource): string | undefined {
+	switch (resource.type) {
+		case 'telegram_bot':
+			return detailString(resource, 'username')?.replace(/^@/, '');
+		case 'email_domain':
+			return detailString(resource, 'domain');
+		default:
+			return detailString(resource, 'phoneNumber');
+	}
+}
+
+/**
+ * Human label for a line, from `detail`:
+ * - iMessage (`cosmos_line`) and SMS (`voip_line`): the phone number; SMS adds "(activating)"
+ *   while the number is still being set up.
+ * - WhatsApp Business (`whatsapp_sender`): the display name and phone number.
+ * - Telegram (`telegram_bot`): `@username`, plus the bot's display name.
+ * - Email (`email_domain`): the domain.
+ * Shared iMessage/WhatsApp lines are not project resources (they are per-contact assignments),
+ * so every resource listed here is a dedicated line.
+ */
+export function lineLabel(resource: PhotonResource): string {
+	const handle = resourceHandle(resource);
+	const fallback = resource.resourceId;
+	switch (resource.type) {
+		case 'telegram_bot': {
+			if (!handle) return detailString(resource, 'displayName') ?? fallback;
+			const displayName = detailString(resource, 'displayName');
+			return displayName ? `@${handle} (${displayName})` : `@${handle}`;
+		}
+		case 'whatsapp_sender': {
+			const displayName = detailString(resource, 'displayName');
+			if (handle && displayName) return `${displayName} (${handle})`;
+			return handle ?? displayName ?? fallback;
+		}
+		case 'voip_line': {
+			const label = handle ?? fallback;
+			return resource.detail?.activationState === 'activating' ? `${label} (activating)` : label;
+		}
+		default:
+			return handle ?? fallback;
+	}
+}
+
+function projectIdFrom(value: unknown): string | undefined {
+	if (typeof value === 'string') return value.trim() || undefined;
+	// Resource locator values arrive as { __rl, mode, value }.
+	if (typeof value === 'object' && value !== null && 'value' in value) {
+		return projectIdFrom((value as { value: unknown }).value);
+	}
+	return undefined;
 }
 
 /**
  * Builds a loadOptions method for the From dropdown of one channel.
  * When the project has no line for the channel, throws a NodeOperationError whose message says so
  * and whose description links to where to get one (the `emptyStateUrl`).
+ * Option values are resource IDs; read the handle with `resourceHandle` after fetching the resource.
  */
 export function makeGetLines(
-	_platform: Platform,
-	_emptyState: { message: string; url: string },
+	platform: Platform,
+	emptyState: { message: string; url: string },
 ): (this: ILoadOptionsFunctions) => Promise<INodePropertyOptions[]> {
-	throw new Error('not implemented');
+	return async function (this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+		const projectId = projectIdFrom(this.getCurrentNodeParameter('project'));
+		if (!projectId) {
+			throw new NodeOperationError(this.getNode(), 'Pick a project first.', {
+				description: 'Choose a Photon project in the Project field, then open this list again.',
+			});
+		}
+		const lines = await listLines(this, projectId, platform);
+		if (lines.length === 0) {
+			throw new NodeOperationError(this.getNode(), emptyState.message, {
+				description: `Get one here: ${emptyState.url}`,
+			});
+		}
+		return lines
+			.map((line) => ({ name: lineLabel(line), value: line.resourceId }))
+			.sort((a, b) => a.name.localeCompare(b.name));
+	};
 }
