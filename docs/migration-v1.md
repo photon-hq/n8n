@@ -118,7 +118,7 @@ Shared lines: on v2, each contact must be added with **Contact** > **Add** befor
 | `event` (Spectrum) | `event` | `message.received`, `message.delivered` or `message.failed`. |
 | `direction`, `senderPlatform`, `webhookId`, `eventHeader` (Spectrum) | - | Removed. Use **Trigger On** instead of `direction`. Duplicates are dropped for you. |
 | - | `attachments` | New: files and voice notes. |
-| - | `status`, `failureCode`, `failureReason`, `replyToMessageId` | New. |
+| - | `status`, `failureCode`, `failureReason`, `replyToMessageId`, `isEdit`, `editedMessageId` | New. |
 
 For example, `{{ $json.sender }}` becomes `{{ $json.from }}`, and `{{ $json.spaceType === 'group' }}` becomes `{{ $json.isGroup }}`.
 

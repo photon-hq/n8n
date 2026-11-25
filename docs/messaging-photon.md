@@ -182,11 +182,12 @@ Like the channel triggers, it registers its own webhook, checks signatures and d
   "attachments": [],
   "isGroup": false,
   "receivedAt": "2026-07-01T12:00:00.000Z",
-  "status": "received"
+  "status": "received",
+  "isEdit": false
 }
 ```
 
-Every field is described in [iMessage Trigger output](imessage.md#output). `from` and `to` are phone numbers, emails (iMessage) or Telegram IDs.
+Every field is described in [iMessage Trigger output](imessage.md#output). `from` and `to` are phone numbers, emails (iMessage) or Telegram IDs. A Telegram edit runs **New Message** again with `isEdit` `true` and `editedMessageId`; see [Telegram](telegram.md).
 
 To handle a channel differently, add a **Switch** node on `{{ $json.channel }}`.
 

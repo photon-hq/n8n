@@ -115,13 +115,27 @@ function asNumber(value: unknown): number | undefined {
 	return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-/** Leaf content parts: the content itself, or the parts of a `group` (album / text + media). */
-function contentParts(content: Obj | undefined): Obj[] {
-	if (!content) return [];
-	if (content.type === 'group' && Array.isArray(content.parts)) {
-		return content.parts.map(asObject).filter((part): part is Obj => part !== undefined);
+/**
+ * The content an edit carries. Since ENG-4478 an edit is a Message whose content is
+ * `{ type: "message.update", content: <the edited Message's complete content> }` and whose
+ * parentMessageId is the edited Message. Other content is returned unchanged.
+ */
+export function unwrapUpdate(content: Obj | undefined): Obj | undefined {
+	if (content?.type === 'message.update') return asObject(content.content);
+	return content;
+}
+
+/**
+ * Leaf content parts: the content itself, or the parts of a `group` (album / text + media). An edit
+ * (`message.update`) is unwrapped to the content it carries first.
+ */
+export function contentParts(content: Obj | undefined): Obj[] {
+	const inner = unwrapUpdate(content);
+	if (!inner) return [];
+	if (inner.type === 'group' && Array.isArray(inner.parts)) {
+		return inner.parts.map(asObject).filter((part): part is Obj => part !== undefined);
 	}
-	return [content];
+	return [inner];
 }
 
 function attachmentOf(part: Obj): IDataObject | undefined {
@@ -142,17 +156,28 @@ function attachmentOf(part: Obj): IDataObject | undefined {
 	};
 }
 
-/** Text of `text` / `text.update` parts, else the captions of the attachment parts. */
-function messageTexts(parts: Obj[]): string[] {
+function hasText(value: unknown): value is string {
+	return typeof value === 'string' && value.trim() !== '';
+}
+
+/**
+ * The message's text, shared by the trigger output and the Get/List message output: the `text`
+ * parts joined with new lines, else the captions (`metadata.caption.text`) of the `attachment` and
+ * `voice` parts joined with new lines, else undefined. Empty and whitespace-only texts and captions
+ * are skipped. An edit (`message.update`) gives the text of the content it carries.
+ */
+export function contentText(content: unknown): string | undefined {
+	const parts = contentParts(asObject(content));
 	const texts = parts
-		.filter((part) => part.type === 'text' || part.type === 'text.update')
-		.map((part) => asString(part.text))
-		.filter((text): text is string => text !== undefined);
-	if (texts.length) return texts;
-	return parts
-		.filter((part) => part.type === 'attachment')
-		.map((part) => asString(asObject(asObject(part.metadata)?.caption)?.text))
-		.filter((text): text is string => text !== undefined);
+		.filter((part) => part.type === 'text')
+		.map((part) => part.text)
+		.filter(hasText);
+	if (texts.length) return texts.join('\n');
+	const captions = parts
+		.filter((part) => part.type === 'attachment' || part.type === 'voice')
+		.map((part) => asObject(asObject(part.metadata)?.caption)?.text)
+		.filter(hasText);
+	return captions.length ? captions.join('\n') : undefined;
 }
 
 /**
@@ -172,7 +197,7 @@ function eventTime(message: Obj, event: PhotonEvent): string | undefined {
 /**
  * Flattens a message.* event into the plan's trigger output:
  * { event, channel, conversationId, messageId, from, to, text, attachments, isGroup, receivedAt,
- *   status, failureCode?, failureReason?, replyToMessageId? }.
+ *   status, isEdit, failureCode?, failureReason?, replyToMessageId?, editedMessageId? }.
  * failureReason is friendly text for failure.code (including the WhatsApp 24-hour window and
  * Telegram bot-not-started cases).
  *
@@ -181,10 +206,13 @@ function eventTime(message: Obj, event: PhotonEvent): string | undefined {
  * - to: inbound → Message.receivedBy.handle (your line); outbound → Message.addressedTo.handle
  *   (the recipient). The API only sets receivedBy on received Messages and addressedTo on the
  *   others. Space snapshots list participant IDs only, never handles, so they cannot fill `to`.
- * - text: `text` / `text.update` content, or those parts of a `group` joined with newlines.
- *   Without a text part, the non-empty `metadata.caption.text` of the attachment parts, joined
- *   with newlines (a captioned photo or album). simplifyMessage applies the same rule.
+ * - text: contentText (shared with simplifyMessage): the `text` parts joined with newlines, else
+ *   the captions of the attachment and voice parts (a captioned photo or album).
  * - attachments: `attachment` / `voice` content, or all such parts of a `group`.
+ * - isEdit / editedMessageId: isEdit is true, and editedMessageId set, when the Message is an
+ *   edit (`message.update`, Telegram only).
+ *   Its text and attachments are the edited Message's complete content after the edit, and
+ *   parentMessageId (the edited Message) becomes editedMessageId instead of replyToMessageId.
  * - isGroup: true for every space kind except `direct`, so it answers "is this more than a
  *   one-to-one chat?". Kinds seen: direct, group (Telegram groups and forum topics too), thread
  *   (email).
@@ -204,8 +232,9 @@ export function flattenEvent(
 	const counterpart = status === 'received' ? receivedBy : addressedTo;
 	const to = asString(counterpart?.handle) ?? asString((receivedBy ?? addressedTo)?.handle);
 
-	const parts = contentParts(asObject(message.content));
-	const texts = messageTexts(parts);
+	const rawContent = asObject(message.content);
+	const parts = contentParts(rawContent);
+	const text = contentText(rawContent);
 	const attachments = parts
 		.map(attachmentOf)
 		.filter((attachment): attachment is IDataObject => attachment !== undefined);
@@ -219,11 +248,12 @@ export function flattenEvent(
 		messageId: asString(message.id) ?? null,
 		from: asString(sentBy?.handle) ?? null,
 		to: to ?? null,
-		text: texts.length ? texts.join('\n') : null,
+		text: text ?? null,
 		attachments,
 		isGroup: spaceKind !== undefined && spaceKind !== 'direct',
 		receivedAt: eventTime(message, event) ?? null,
 		status: status ?? null,
+		isEdit: rawContent?.type === 'message.update',
 	};
 
 	const failure = asObject(message.failure);
@@ -234,7 +264,11 @@ export function flattenEvent(
 	}
 
 	const parentMessageId = asString(message.parentMessageId);
-	if (parentMessageId) output.replyToMessageId = parentMessageId;
+	if (output.isEdit) {
+		output.editedMessageId = parentMessageId ?? null;
+	} else if (parentMessageId) {
+		output.replyToMessageId = parentMessageId;
+	}
 
 	if (options.includeRaw) output.raw = event as unknown as IDataObject;
 

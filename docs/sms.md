@@ -43,7 +43,7 @@ The node outputs `messageId`, `conversationId`, `channel`, `from`, `to`, `status
 
 ### Message > Get
 
-Gets one message by **Message ID**. Outputs `messageId`, `conversationId`, `channel`, `status`, `direction`, `from`, `text`, `contentType`, `failureCode` and `createdAt`.
+Gets one message by **Message ID**. Outputs `messageId`, `conversationId`, `channel`, `status`, `direction`, `from`, `text`, `contentType`, `isEdit`, `failureCode` and `createdAt`.
 
 ### Message > Get Many
 
@@ -64,7 +64,7 @@ Options:
 - **Include Raw Event**: adds the full Photon event under `raw`.
 - **Only These Lines**: only trigger for messages to or from these numbers. If a chosen number can't be found when the workflow is activated, activation fails.
 
-Each item has `event`, `channel`, `conversationId`, `messageId`, `from`, `to`, `text`, `attachments`, `isGroup`, `receivedAt` and `status`. Failed events add `failureCode` and `failureReason`.
+Each item has `event`, `channel`, `conversationId`, `messageId`, `from`, `to`, `text`, `attachments`, `isGroup`, `receivedAt`, `status` and `isEdit` (always `false` here: only Telegram has edits). Failed events add `failureCode` and `failureReason`.
 
 ### Some texts never reach the trigger
 

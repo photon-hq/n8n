@@ -51,7 +51,7 @@ Send returns `messageId`, `conversationId`, `channel` (`whatsapp_business`), `fr
 | Options > Include Raw Event | Adds the full Photon event under `raw`. |
 | Options > Only These Lines | Only trigger for these WhatsApp Business numbers. If a chosen number can't be found when the workflow is activated, activation fails. |
 
-Each item has `event`, `channel`, `conversationId`, `messageId`, `from`, `to`, `text`, `attachments`, `isGroup`, `receivedAt` and `status`. Failed events add `failureCode` and `failureReason`.
+Each item has `event`, `channel`, `conversationId`, `messageId`, `from`, `to`, `text`, `attachments`, `isGroup`, `receivedAt`, `status` and `isEdit` (always `false` here: only Telegram has edits). Failed events add `failureCode` and `failureReason`.
 
 ### Messaging (Photon)
 
