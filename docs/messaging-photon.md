@@ -34,7 +34,7 @@ The output has a `channel` field: `imessage`, `whatsapp_business`, `sms` or `tel
 
 Keep **Trigger On** at **New Message** only. **Delivered** and **Failed** also run for the replies this workflow sends, so the workflow would answer its own replies again and again. If you need them, branch on `{{ $json.event }}` before the agent.
 
-### 2. Skip Telegram groups
+### 2. Skip Telegram groups and edits
 
 Telegram bots can only reply in private chats, but the trigger also runs for messages in groups your bot is in. A reply there always fails. Skip them before the agent:
 
@@ -42,15 +42,16 @@ Telegram bots can only reply in private chats, but the trigger also runs for mes
 2. Add two conditions, combined with **OR**:
    - `{{ $json.channel }}` (String) **is not equal to** `telegram`.
    - `{{ $json.isGroup }}` (Boolean) **is false**.
-3. Connect the **true** output to the AI agent. Leave the **false** output empty.
+3. Leave the **false** output empty.
+4. Telegram edits also run **New Message**, with `isEdit` set to `true` and the edited text. To answer each message only once, add a second **If** node on the first one's **true** output, with the condition `{{ $json.isEdit }}` (Boolean) **is false**, and connect its **true** output to the AI agent. On other channels `isEdit` is always `false`.
 
 `isGroup` is `true` for every conversation that is not a one-to-one chat, on every channel. iMessage and SMS groups pass this check because dedicated lines can reply there. A shared iMessage line can't reply in groups, so if you only have the shared line, check `{{ $json.isGroup }}` **is false** for every channel instead.
 
-If your project has no Telegram bot, you can leave this step out.
+If your project has no Telegram bot, you can leave this step out, and connect the trigger to the AI agent.
 
 ### 3. AI Agent, with Messaging (Photon) as a tool
 
-1. Add an **AI Agent** after the trigger. Connect a chat model.
+1. Add an **AI Agent** after the If nodes from step 2 (or after the trigger, if you left step 2 out). Connect a chat model.
 2. Set the prompt source to **Define below**, and the prompt to `{{ $json.text }}`.
 3. Optional: tell the model which channel it is on in **Options** > **System Message**, for example `You answer customer messages. This conversation is on {{ $json.channel }}. Keep answers short.`
 4. Under **Tool**, add **Messaging (Photon) Tool** so the agent can read the conversation:

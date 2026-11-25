@@ -117,7 +117,7 @@ file card.
 | --- | --- |
 | Message > Get | Gets a message by ID. |
 | Message > Get Many | Lists Telegram messages, newest first. Filter by conversation, direction or date. |
-| Message > Edit | Changes the text of a text message, or the caption of a photo or file, that your bot sent. An empty **New Text** removes a caption. Voice notes and albums can't be edited. **Options** > **Text Format**: **Plain Text** or **Markdown**, as on Send. |
+| Message > Edit | Changes the text of a text message, or the caption of a photo or file, that your bot sent. To remove a caption, set **New Text** to an expression that returns an empty string, such as `{{ "" }}` (the field can't be left empty). Voice notes and albums can't be edited. **Options** > **Text Format**: **Plain Text** or **Markdown**, as on Send. |
 | Message > Delete | Deletes a message your bot sent. Telegram only lets bots delete messages less than 48 hours old. |
 | Conversation > Show Typing | Shows (or hides) "typing..." in a chat. Send it again to keep it showing. |
 
