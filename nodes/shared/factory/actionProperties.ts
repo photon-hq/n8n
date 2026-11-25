@@ -501,8 +501,14 @@ const CONTENT_OPTIONS: INodePropertyOptions[] = [
  * tool, n8n describes it to the model as "<action> in <node name>" (NodeHelpers.makeDescription,
  * Tool Description "Set Automatically"), and names the node after the same string, which becomes
  * the tool name. Tool names are limited to 64 characters by the model APIs, so each action stays
- * short: test/toolDescriptions.test.ts checks the length. The node's `usableAsTool.replacements`
- * carries the longer, model-facing description used when Tool Description is "Set Manually".
+ * short: test/toolDescriptions.test.ts checks the length. With Tool Description "Set Manually"
+ * the model gets whatever the user typed, and the field starts from this same action text: n8n
+ * fills it with the node type's description (`usableAsTool.replacements.description`), and the
+ * editor swaps that default for "<action> in <node name>" as soon as Set Manually is chosen
+ * (NodeHelpers.getUpdatedToolDescription). Only a workflow saved with Set Manually and no
+ * description, which the editor never writes, gives the model that default. So the
+ * channel facts a model needs (Telegram can only reply, the WhatsApp 24-hour window, ...) can't
+ * be shipped in the node; README.md suggests manual descriptions to paste instead.
  */
 const MESSAGE_OPERATIONS: Record<string, (single?: ChannelDefinition) => INodePropertyOptions> = {
 	send: (single) => ({

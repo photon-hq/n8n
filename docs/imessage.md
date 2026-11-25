@@ -241,7 +241,7 @@ Lists iMessage messages in the project, newest first. Returns one item per messa
 
 ### Message > Mark as Read
 
-Marks a received message as read. This works in direct conversations only: iMessage has no read receipts in groups, so a group message fails with "iMessage can only mark messages as read in direct conversations, not in groups." To skip group messages, put an **If** node on the trigger's `isGroup` before this step.
+Marks a received message as read. The **Message ID** must be an iMessage message your project received. This works in direct conversations only: iMessage has no read receipts in groups, so a group message fails with "iMessage can only mark messages as read in direct conversations, not in groups." To skip group messages, put an **If** node on the trigger's `isGroup` before this step.
 
 | Field | Description |
 | --- | --- |
@@ -266,7 +266,7 @@ Output:
 | `contactId` | ID of the contact on your shared line. |
 | `handle` | The contact's phone number or email. |
 | `lineNumber` | The shared line number the contact should text. |
-| `alreadyAdded` | `true` when the contact was already on your shared line. The node then returns the existing contact instead of failing, so you can run it again to get `lineNumber` back. |
+| `alreadyAdded` | `true` when the contact was already on your shared line. The node then returns the existing contact instead of failing, so you can run it again to get `lineNumber` back. This also works when your plan's seats are full. |
 | `waitingForFirstText` | `true` until the contact has texted the line. |
 | `instructions` | A sentence you can send or show to the contact. |
 
@@ -399,7 +399,7 @@ Error messages say what happened and what to do. Most also end with a code in br
 | This contact isn't added to your shared line yet. | `SHARED_LINE_NOT_ASSIGNED` | Add them with **Contact** > **Add**, then ask them to text the line. |
 | Shared lines can only reply. This contact needs to text your line first. | `SHARED_LINE_INBOUND_REQUIRED` | Wait for the contact to text the line, or get a dedicated line to start conversations. |
 | Shared lines can't send to groups. | `SHARED_LINE_GROUP_UNSUPPORTED` | Get a dedicated line to message groups. |
-| Your plan's shared-line seats are full. | `SHARED_LINE_CAP_EXCEEDED` | Remove a contact with **Contact** > **Remove**, or upgrade your plan in the Photon Dashboard. |
+| Your plan's shared-line seats are full. | `SHARED_LINE_CAP_EXCEEDED` | Remove a contact with **Contact** > **Remove**, or upgrade your plan in the Photon Dashboard. **Contact** > **Add** shows this only for a new contact: a contact already on the line is returned with `alreadyAdded: true`. |
 | This contact is already on your shared line. | `ASSIGNMENT_EXISTS` | Normally **Contact** > **Add** returns the existing contact with `alreadyAdded: true`. This error appears only if the contact could not be looked up; run the node again. |
 | This project uses a dedicated iMessage line, so it has no shared line to add contacts to. | `IMESSAGE_MODE_DEDICATED` | Send from your dedicated line in **From**. Dedicated lines need no **Contact** > **Add**. |
 | Photon has no free shared line for this contact right now. | `SHARED_LINE_POOL_EXHAUSTED` | Try again later. If it keeps happening, contact Photon support. |
@@ -412,6 +412,7 @@ Error messages say what happened and what to do. Most also end with a code in br
 | Photon is receiving too many requests from this account. | `RATE_LIMITED` | Wait, or slow the workflow down. The node already retried. See below. |
 | This message is too long for this channel. | `MESSAGE_TOO_LONG` | Shorten the text or split it. |
 | This channel can't send this kind of content. | `UNSUPPORTED_CONTENT` | Send different content, for example plain text. |
+| This message can't be marked as read. | `MESSAGE_NOT_READABLE` | **Mark as Read** takes a message your project received, not one it sent. |
 | Photon can't send messages to this conversation. | `SPACE_NOT_SENDABLE` | Check that the conversation still exists and your line is still in it. |
 | Photon rejected some of the values sent. | `VALIDATION_FAILED` | The fields at fault are listed under the message. |
 | This idempotency key was already used for a different request. | `IDEMPOTENCY_KEY_REUSED` | Make a custom **Idempotency Key** unique per message. |
@@ -429,7 +430,7 @@ The node also checks some things before it calls Photon:
 | The voice note in "data" is audio/mpeg. iMessage voice notes must be M4A or CAF audio... | Convert the audio to M4A, or send it as **Image or File**. |
 | iMessage can't send a voice note as a reply to another message. | Remove **Reply to Message ID**, or send the audio as **Image or File**. |
 | iMessage can only mark messages as read in direct conversations, not in groups. | Skip **Mark as Read** for group messages (`isGroup` is `true`). |
-| This message is on WhatsApp Business, not iMessage. | **Get** was given the **Message ID** of another channel's message. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
+| This message is on WhatsApp Business, not iMessage. | **Get** or **Mark as Read** was given the **Message ID** of another channel's message. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
 | Photon can only send events to an https URL... | Self-hosted only. See [Self-hosted n8n and https](#self-hosted-n8n-and-https). |
 
 With **Settings** > **On Error** > **Continue (using error output)** or **Continue**, a failed item outputs `{ "error": "<message>" }` and the next items still run.

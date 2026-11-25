@@ -446,17 +446,61 @@ describe('WhatsApp 24-hour window', () => {
 });
 
 describe('Mark as Read', () => {
+	const markRead = { operation: 'markRead', messageId: 'pho_msg_1' };
+	const received = (platform: string) => ({
+		id: 'pho_msg_1',
+		platform,
+		status: 'received',
+		content: { type: 'text', text: 'hi' },
+		space: { id: SPACE },
+		createdAt: 'now',
+	});
+	const unavailable = (detail?: string) =>
+		n8nHttpError(422, problem('OPERATION_UNAVAILABLE', 422, detail ? { detail } : {}));
+
+	it('fetches the message, then marks it read', async () => {
+		const { ctx, calls } = executeContext(markRead, [received('imessage'), {}]);
+		const [[out]] = await executeAction(ctx, [IMESSAGE]);
+		expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
+		expect(String(calls[1].url)).toMatch(/\/messages\/pho_msg_1\/read$/);
+		expect(out.json).toEqual({ messageId: 'pho_msg_1', read: true });
+	});
+
 	it('explains that iMessage groups have no read receipts', async () => {
-		const { ctx } = executeContext({ operation: 'markRead', messageId: 'pho_msg_1' }, [
-			n8nHttpError(
-				422,
-				problem('OPERATION_UNAVAILABLE', 422, {
-					detail: 'Read is only supported in direct iMessage conversations',
-				}),
-			),
+		const { ctx } = executeContext(markRead, [
+			received('imessage'),
+			unavailable('Read is only supported in direct iMessage conversations'),
 		]);
 		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
 			'iMessage can only mark messages as read in direct conversations, not in groups.',
+		);
+	});
+
+	it("refuses another channel's message before marking it read", async () => {
+		const { ctx, calls } = executeContext(markRead, [received('sms')]);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			'This message is on SMS, not iMessage.',
+		);
+		expect(writes(calls)).toHaveLength(0);
+	});
+
+	it("words OPERATION_UNAVAILABLE for a channel that can't mark messages as read", async () => {
+		const { ctx } = executeContext(markRead, [received('telegram'), unavailable()]);
+		const error = await executeAction(ctx, ALL_CHANNELS).catch((caught: unknown) => caught);
+		expect((error as Error).message).toBe("Telegram can't mark messages as read.");
+		expect((error as { description?: string }).description).toBe(
+			'Only iMessage messages can be marked as read.',
+		);
+		expect((error as Error).message).not.toMatch(/group/);
+	});
+
+	it('keeps other errors', async () => {
+		const { ctx } = executeContext(markRead, [
+			received('imessage'),
+			n8nHttpError(409, problem('MESSAGE_NOT_READABLE', 409)),
+		]);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			"This message can't be marked as read.",
 		);
 	});
 });
@@ -483,6 +527,31 @@ describe('Contact > Add', () => {
 			alreadyAdded: true,
 			waitingForFirstText: false,
 		});
+	});
+
+	it('returns the existing assignment when the seats are full', async () => {
+		// platforms checks the seat cap before duplicates, so a full plan answers this for a
+		// contact that is already added.
+		const { ctx } = executeContext(add, [
+			n8nHttpError(402, problem('SHARED_LINE_CAP_EXCEEDED', 402)),
+			{ assignments: [{ assignmentId: 'asg_1', handle: TO, assignedPhoneNumber: LINE_NUMBER }] },
+		]);
+		const [[out]] = await executeAction(ctx, [IMESSAGE]);
+		expect(out.json).toMatchObject({
+			contactId: 'asg_1',
+			lineNumber: LINE_NUMBER,
+			alreadyAdded: true,
+		});
+	});
+
+	it('keeps the seats-full error for a contact that is not added', async () => {
+		const { ctx } = executeContext(add, [
+			n8nHttpError(402, problem('SHARED_LINE_CAP_EXCEEDED', 402)),
+			{ assignments: [{ assignmentId: 'asg_2', handle: '+14155550999' }] },
+		]);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			"Your plan's shared-line seats are full.",
+		);
 	});
 
 	it('marks a new contact as not already added', async () => {

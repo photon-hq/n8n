@@ -13,7 +13,7 @@ Send and receive iMessage, WhatsApp, SMS and Telegram messages in n8n. Add the *
 | **Telegram**, **Telegram Trigger** | The same for Telegram bots. | [docs/telegram.md](docs/telegram.md) |
 | **Messaging (Photon)**, **Messaging (Photon) Trigger** | Every channel in one node, for multi-channel workflows and AI agents. | [docs/messaging-photon.md](docs/messaging-photon.md) |
 
-The action nodes can also be used as tools by n8n's **AI Agent**. n8n describes each operation to the model from its action, for example "Reply in a Telegram conversation"; set the tool's **Tool Description** to **Set Manually** to start from a longer description written for the model.
+The action nodes can also be used as tools by n8n's **AI Agent**. See [AI Agent tools](#ai-agent-tools) for what the model is told about each tool.
 
 ## Install
 
@@ -67,6 +67,24 @@ Reply to every iMessage your line receives:
 Shared lines can only reply to contacts who texted first, in direct chats. To start conversations or message groups, get a dedicated line (business plan).
 
 The full walkthrough, with an AI Agent variant: [docs/imessage.md](docs/imessage.md).
+
+## AI Agent tools
+
+Each tool node does one operation. The model learns what it does from the tool's **Tool Description**:
+
+- **Set Automatically** (the default): the operation's action and the node's name, for example "Reply in a Telegram conversation in Telegram (Photon)". It says nothing about the channel's limits.
+- **Set Manually**: exactly what you type in **Description**. n8n fills the field with the same action text when you switch, so replace it.
+
+For a tool that sends, tell the model what the channel allows. Starting points, to adapt to the fields you let the model fill:
+
+| Tool | Suggested description |
+| --- | --- |
+| **iMessage Tool**, Send | `Sends an iMessage. To answer someone, reply in their conversation using its conversationId. To start a conversation, use a phone number in international format, such as +14155550123, or an email address. A shared line can only reply to people who texted it first, and can't message groups.` |
+| **WhatsApp Business Tool**, Send | `Sends a WhatsApp text message. To answer someone, reply in their conversation using its conversationId. WhatsApp only allows messages within 24 hours of the contact's last message, so don't message people who haven't written in the last 24 hours.` |
+| **SMS Tool**, Send | `Sends an SMS. To answer someone, reply in their conversation using its conversationId. To start a conversation, use a US phone number in international format, such as +14155550123.` |
+| **Telegram (Photon) Tool**, Send | `Replies in a Telegram chat. The bot can only reply in private chats that people started with it, using the chat's conversationId. It can't start conversations or message groups.` |
+| **Telegram (Photon) Tool**, Delete | `Deletes a message the bot sent, by its messageId. Telegram can't delete messages older than 48 hours.` |
+| **Messaging (Photon) Tool**, Send | `Sends a message. To answer someone, reply in their conversation using its conversationId: the reply goes out on that conversation's channel. To start a conversation, set channel to imessage, whatsapp_business or sms and use a phone number in international format, such as +14155550123. Telegram can only reply. WhatsApp only allows messages within 24 hours of the contact's last message. An iMessage shared line can only reply to people who texted it first.` |
 
 ## Docs
 

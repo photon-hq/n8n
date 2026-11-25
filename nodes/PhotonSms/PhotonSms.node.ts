@@ -21,12 +21,12 @@ export class PhotonSms implements INodeType {
 		description:
 			'Send and receive SMS and MMS through Photon. One account and one trigger for SMS, iMessage, WhatsApp and Telegram, so a failed iMessage can fall back to SMS.',
 		defaults: { name: 'SMS' },
-		// The description an AI agent's tool starts from when Tool Description is "Set Manually".
-		// With "Set Automatically" n8n uses the operation's action: see actionProperties.ts.
+		// The Tool version of this node uses this description instead of the one above: it is the
+		// tool's subtitle in the nodes panel, so it says what an agent can do (a tool can't receive).
+		// It is not what the model sees: see the note above MESSAGE_OPERATIONS in actionProperties.ts.
 		usableAsTool: {
 			replacements: {
-				description:
-					'Sends and reads SMS and MMS through Photon. To answer someone, reply in the conversation they wrote from, using its conversationId. To start a conversation, use a US phone number in international format, such as +14155550123.',
+				description: 'Send and read SMS and MMS through Photon',
 			},
 		},
 		inputs: [NodeConnectionTypes.Main],
