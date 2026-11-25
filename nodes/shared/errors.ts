@@ -39,6 +39,34 @@ export const PROBLEM_MESSAGES: Record<string, FriendlyError> = {
 		description:
 			'Upgrade your plan in the Photon Dashboard, or remove a contact from your shared line.',
 	},
+	ASSIGNMENT_EXISTS: {
+		message: 'This contact is already on your shared line.',
+		description: 'Remove them with Contact > Remove first if you want to add them again.',
+	},
+	IMESSAGE_MODE_DEDICATED: {
+		message: 'This project uses a dedicated iMessage line, so it has no shared line to add contacts to.',
+		description:
+			'Send from your dedicated line in "From". Dedicated lines need no Contact > Add step.',
+	},
+	SHARED_LINE_POOL_EXHAUSTED: {
+		message: 'Photon has no free shared line for this contact right now.',
+		description: 'Try again later. If it keeps happening, contact Photon support.',
+	},
+	BILLING_NOT_PROVISIONED: {
+		message: "Billing for this Photon project isn't set up yet.",
+		description:
+			'Wait a minute and try again. If it keeps happening, check the project in the Photon Dashboard.',
+	},
+	BILLING_ENTITLEMENTS_PENDING: {
+		message: "Photon is still applying this project's plan.",
+		description:
+			'This happens right after a project is created or its plan changes. Wait a minute and try again.',
+	},
+	ATTACHMENT_CONFLICT: {
+		message: 'This file conflicts with an earlier upload that used the same idempotency key.',
+		description:
+			'If you set a custom Idempotency Key, make it unique for every message. Otherwise run the workflow again.',
+	},
 	BILLING_SUSPENDED: {
 		message: 'Sending is paused because of a billing problem on your Photon account.',
 		description: 'Update your billing details in the Photon Dashboard to resume sending.',
@@ -316,6 +344,22 @@ export function toNodeApiError(
 		httpCode: status !== undefined ? String(status) : undefined,
 		itemIndex: context?.itemIndex,
 	});
+}
+
+/**
+ * The problem `code` of a failed Photon request, from the raw HTTP error or from the NodeApiError
+ * `toNodeApiError` made of it.
+ */
+export function problemCode(error: unknown): string | undefined {
+	// toNodeApiError keeps the problem body as the NodeApiError's errorResponse.
+	if (error instanceof NodeApiError) {
+		const response = asProblem(error.errorResponse);
+		if (response?.code) return response.code;
+	}
+	const body = readHttpFailure(error).body;
+	const problem = asProblem(body);
+	if (problem?.code) return problem.code;
+	return isObject(body) && typeof body.code === 'string' ? body.code : undefined;
 }
 
 /**

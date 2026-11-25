@@ -1,6 +1,6 @@
 import { NodeApiError } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import { PROBLEM_MESSAGES, readHttpFailure, toNodeApiError } from '../nodes/shared/errors';
+import { PROBLEM_MESSAGES, problemCode, readHttpFailure, toNodeApiError } from '../nodes/shared/errors';
 import { LEAK_CANARY, n8nHttpError, node, problem } from './photonHarness';
 
 function fullText(error: NodeApiError): string {
@@ -54,6 +54,12 @@ const CASES: Array<[code: string, status: number, message: RegExp, description: 
 	['project_not_authorized', 403, /doesn't have permission/, /Reconnect.*approve all/],
 	['IDEMPOTENCY_KEY_REUSED', 422, /idempotency key was already used/, /unique/],
 	['VALIDATION_FAILED', 422, /rejected some of the values/, /Check the fields/],
+	['ASSIGNMENT_EXISTS', 409, /^This contact is already on your shared line\.$/, /Contact > Remove/],
+	['IMESSAGE_MODE_DEDICATED', 409, /dedicated iMessage line/, /dedicated line in "From"/],
+	['SHARED_LINE_POOL_EXHAUSTED', 503, /no free shared line/, /Try again later/],
+	['BILLING_NOT_PROVISIONED', 503, /Billing for this Photon project isn't set up yet/, /try again/],
+	['BILLING_ENTITLEMENTS_PENDING', 503, /still applying this project's plan/, /try again/],
+	['ATTACHMENT_CONFLICT', 409, /conflicts with an earlier upload/, /Idempotency Key/],
 ];
 
 describe('toNodeApiError', () => {
@@ -187,5 +193,17 @@ describe('readHttpFailure', () => {
 		expect(failure.status).toBe(503);
 		expect(failure.headers['retry-after']).toBe('3');
 		expect(failure.body).toMatchObject({ code: 'BILLING_NOT_PROVISIONED' });
+	});
+});
+
+describe('problemCode', () => {
+	it('reads the code from the raw HTTP error and from the NodeApiError made of it', () => {
+		const raw = n8nHttpError(409, problem('ASSIGNMENT_EXISTS', 409));
+		expect(problemCode(raw)).toBe('ASSIGNMENT_EXISTS');
+		expect(problemCode(toNodeApiError(node, raw))).toBe('ASSIGNMENT_EXISTS');
+	});
+
+	it('is undefined for errors without a problem body', () => {
+		expect(problemCode(new Error('network down'))).toBeUndefined();
 	});
 });
