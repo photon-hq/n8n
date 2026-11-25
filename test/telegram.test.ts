@@ -441,7 +441,7 @@ describe('Telegram trigger', () => {
 describe('Telegram trigger lines filter', () => {
 	const secret = `whsec_${Buffer.from('telegram-test-secret').toString('base64')}`;
 
-	function delivery(lines: string[], lineHandles: string[]) {
+	function delivery(lines: string[], lineHandles: Record<string, string>) {
 		const event = {
 			id: 'evt_01',
 			type: 'message.received',
@@ -500,14 +500,14 @@ describe('Telegram trigger lines filter', () => {
 	}
 
 	it('runs for a group message to a selected bot, whose handle is its numeric ID', async () => {
-		const { ctx } = delivery(['res_bot'], ['acme_bot']);
+		const { ctx } = delivery(['res_bot'], { res_bot: 'acme_bot' });
 		const result = await handleWebhook(ctx, [TELEGRAM]);
 		const [[item]] = result.workflowData as Array<Array<{ json: IDataObject }>>;
 		expect(item.json).toMatchObject({ channel: 'telegram', isGroup: true, to: '987654321' });
 	});
 
 	it('skips a message to a bot that was not selected', async () => {
-		const { ctx, json } = delivery(['res_other'], ['other_bot']);
+		const { ctx, json } = delivery(['res_other'], { res_other: 'other_bot' });
 		const result = await handleWebhook(ctx, [TELEGRAM]);
 		expect(result.workflowData).toBeUndefined();
 		expect(json).toHaveBeenCalledWith({ received: true, skipped: 'line' });
