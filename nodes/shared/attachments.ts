@@ -24,10 +24,81 @@ const BOUNDARY_PATTERN = /^[\x21-\x7e]{1,70}$/;
 const BOUNDARY_TSPECIALS = /[()<>@,;:\\"/[\]?=]/;
 const MAX_FILENAME_BYTES = 1024;
 
-/** The file part's media type: lowercased, without parameters, `application/octet-stream` if unusable. */
-export function fileContentType(mimeType: string | undefined): string {
+const OCTET_STREAM = 'application/octet-stream';
+
+/**
+ * Non-standard names for common media types, as n8n's MIME lookup (`text/x-vcard` for .vcf,
+ * `audio/wave` for .wav) and HTTP servers report them. Channels check the standard name, and the
+ * SMS platform refuses the others.
+ */
+const MIME_ALIASES: Record<string, string> = {
+	'image/jpg': 'image/jpeg',
+	'image/pjpeg': 'image/jpeg',
+	'image/x-ms-bmp': 'image/bmp',
+	'audio/wave': 'audio/wav',
+	'audio/x-wav': 'audio/wav',
+	'audio/vnd.wave': 'audio/wav',
+	'audio/mp3': 'audio/mpeg',
+	'audio/x-mp3': 'audio/mpeg',
+	'text/x-vcard': 'text/vcard',
+};
+
+/** Media types by file extension, for files that arrive without a usable type (S3, Google Drive). */
+const EXTENSION_TYPES: Record<string, string> = {
+	jpg: 'image/jpeg',
+	jpeg: 'image/jpeg',
+	png: 'image/png',
+	gif: 'image/gif',
+	bmp: 'image/bmp',
+	tif: 'image/tiff',
+	tiff: 'image/tiff',
+	webp: 'image/webp',
+	heic: 'image/heic',
+	heif: 'image/heif',
+	svg: 'image/svg+xml',
+	mp4: 'video/mp4',
+	m4v: 'video/x-m4v',
+	mov: 'video/quicktime',
+	'3gp': 'video/3gpp',
+	webm: 'video/webm',
+	mp3: 'audio/mpeg',
+	wav: 'audio/wav',
+	amr: 'audio/amr',
+	ogg: 'audio/ogg',
+	oga: 'audio/ogg',
+	opus: 'audio/ogg',
+	m4a: 'audio/x-m4a',
+	caf: 'audio/x-caf',
+	aac: 'audio/aac',
+	pdf: 'application/pdf',
+	vcf: 'text/vcard',
+	vcard: 'text/vcard',
+	ics: 'text/calendar',
+	txt: 'text/plain',
+	csv: 'text/csv',
+	json: 'application/json',
+	zip: 'application/zip',
+	doc: 'application/msword',
+	docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+	xls: 'application/vnd.ms-excel',
+	xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+	ppt: 'application/vnd.ms-powerpoint',
+	pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+/**
+ * The file part's media type, used both for the channel checks and the upload: lowercased, without
+ * parameters, with common aliases replaced by the standard name (`image/jpg` is `image/jpeg`).
+ * A missing, unusable or `application/octet-stream` type is looked up from the file name's
+ * extension, and stays `application/octet-stream` when that is unknown too.
+ */
+export function fileContentType(mimeType: string | undefined, fileName?: string): string {
 	const essence = (mimeType ?? '').split(';')[0].trim().toLowerCase();
-	return CONTENT_TYPE_PATTERN.test(essence) ? essence : 'application/octet-stream';
+	if (CONTENT_TYPE_PATTERN.test(essence) && essence !== OCTET_STREAM) {
+		return MIME_ALIASES[essence] ?? essence;
+	}
+	const extension = /\.([A-Za-z0-9]+)$/.exec(fileName ?? '')?.[1].toLowerCase();
+	return (extension && EXTENSION_TYPES[extension]) || OCTET_STREAM;
 }
 
 /** Mirrors the API's filename rule; a name it would reject is left out instead of failing the upload. */
@@ -128,7 +199,7 @@ export async function uploadBinary(
 	}
 	if (bytes.length > MAX_ATTACHMENT_BYTES) throw tooLarge(bytes.length);
 
-	const contentType = fileContentType(binary.mimeType);
+	const contentType = fileContentType(binary.mimeType, binary.fileName);
 	const meta: Record<string, unknown> = { contentType, sizeBytes: bytes.length };
 	if (binary.fileName && isAttachmentFilename(binary.fileName)) meta.filename = binary.fileName;
 

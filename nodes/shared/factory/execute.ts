@@ -180,10 +180,14 @@ async function sendMessage(
 			},
 		);
 	}
-	// Channels without captions get the caption as a text message right after the file.
+	// Channels without captions get the caption as text: a text part before the file in the same
+	// message where the channel takes one (SMS sends both as one MMS), otherwise a text message
+	// right after the file.
 	const caption = ctx.getNodeParameter('caption', itemIndex, '') as string;
-	const separateCaption =
+	const textCaption =
 		!channel.captions && (kind === 'file' || kind === 'album') && caption.trim() !== '';
+	const captionPart = textCaption && channel.captionAsTextPart === true;
+	const separateCaption = textCaption && !captionPart;
 	const inlineCaption = channel.captions ? caption : '';
 	const sendAsFile = channel.platform === 'telegram' && options.telegramSendAsFile === true;
 	const binaryProperties =
@@ -198,7 +202,7 @@ async function sendMessage(
 	await assertSendLimits(ctx, channel, {
 		itemIndex,
 		kind,
-		caption: kind === 'voice' ? caption : inlineCaption,
+		caption: kind === 'voice' ? caption : textCaption ? caption : inlineCaption,
 		binaryProperties,
 		sendAsFile,
 	});
@@ -261,7 +265,8 @@ async function sendMessage(
 		body = content.text(ctx.getNodeParameter('text', itemIndex) as string, format);
 	} else if (kind === 'file') {
 		const file = await upload(binaryProperties[0], 0);
-		body = content.attachment(file.attachmentId, inlineCaption || undefined);
+		const attachment = content.attachment(file.attachmentId, inlineCaption || undefined);
+		body = captionPart ? content.group([content.text(caption), attachment]) : attachment;
 	} else if (kind === 'voice') {
 		const file = await upload(binaryProperties[0], 0);
 		body = content.voice(file.attachmentId);
@@ -271,7 +276,7 @@ async function sendMessage(
 			const file = await upload(name, index);
 			parts.push(content.attachment(file.attachmentId, index === 0 ? inlineCaption || undefined : undefined));
 		}
-		body = content.group(parts);
+		body = content.group(captionPart ? [content.text(caption), ...parts] : parts);
 	}
 
 	const sent = await photonRequest<PhotonMessage>(ctx, {
@@ -316,7 +321,8 @@ async function sendMessage(
  * WhatsApp Business only delivers within 24 hours of the contact's last message, and outside it a
  * send is accepted and fails later. Before replying in a conversation, look at the newest message
  * the line received there: only when one is found and it is older than 24 hours is the send
- * refused. Any doubt (the lookup fails, nothing received in the page) lets the send go ahead.
+ * refused. Any doubt (the lookup fails, nothing received in the newest 100 messages) lets the send
+ * go ahead.
  */
 async function assertWhatsAppWindow(
 	ctx: IExecuteFunctions,
@@ -330,21 +336,24 @@ async function assertWhatsAppWindow(
 		const page = await photonRequest<IDataObject>(ctx, {
 			method: 'GET',
 			path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
+			// No `direction` filter: it routes the query to the eventually consistent message mirror,
+			// which may not have the contact's message yet when a trigger replies at once. The space
+			// and perspective query reads the authoritative store; received messages are picked out
+			// below, and a large page keeps the line's own recent replies from hiding the last one.
 			qs: {
 				spaceId,
 				perspectiveUserId: lineUserId,
-				direction: 'received',
 				orderBy: 'created_at',
 				order: 'desc',
-				pageSize: 20,
+				pageSize: 100,
 			},
 		});
 		messages = Array.isArray(page?.items) ? (page.items as PhotonMessage[]) : [];
 	} catch {
 		return;
 	}
-	// The newest received message in the page. The status is checked too, in case the direction
-	// filter is not applied, and the newest time is taken rather than trusting the page order.
+	// The newest received message in the page, taking the newest time rather than trusting the
+	// page order.
 	const at = Math.max(
 		...messages
 			.filter((message) => message?.status === 'received')
@@ -743,7 +752,17 @@ function selectedPlatform(
 	itemIndex: number,
 ): Platform {
 	if (channels.length === 1) return channels[0].platform;
-	return ctx.getNodeParameter('channel', itemIndex) as Platform;
+	// An expression (an AI agent's $fromAI('channel'), a missing {{ $json.channel }}) can give
+	// anything; only a known channel is used.
+	const value = ctx.getNodeParameter('channel', itemIndex, '') as unknown;
+	const channel = channels.find((candidate) => candidate.platform === value);
+	if (channel) return channel.platform;
+	const got = value === undefined || value === null || value === '' ? 'nothing' : `"${String(value)}"`;
+	throw new NodeOperationError(
+		ctx.getNode(),
+		`Channel must be one of ${channels.map((candidate) => candidate.platform).join(', ')} (got ${got}).`,
+		{ itemIndex },
+	);
 }
 
 function pickChannel(

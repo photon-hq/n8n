@@ -37,7 +37,7 @@ Options:
 
 SMS does not support replying to a specific message, so **Reply to Message ID** is not offered. In the Messaging (Photon) node, setting it on an SMS conversation stops the send with an error.
 
-MMS limits: up to 600 KB (600,000 bytes) of media per message. Supported types: JPEG, PNG, GIF, BMP, TIFF, WebP, MP4, 3GP, QuickTime video, MP3, WAV, AMR, OGG, PDF, vCard, iCalendar and plain text (`image/jpeg`, `image/png`, `image/gif`, `image/bmp`, `image/tiff`, `image/webp`, `video/mp4`, `video/3gpp`, `video/quicktime`, `audio/mpeg`, `audio/wav`, `audio/amr`, `audio/ogg`, `application/pdf`, `text/vcard`, `text/calendar`, `text/plain`). Voice notes are sent as audio files, so they need one of the audio types: an M4A recording is refused. The node checks the size and type before uploading anything.
+MMS limits: up to 600 KB (600,000 bytes) of media per message. Supported types: JPEG, PNG, GIF, BMP, TIFF, WebP, MP4, 3GP, QuickTime video, MP3, WAV, AMR, OGG, PDF, vCard, iCalendar and plain text (`image/jpeg`, `image/png`, `image/gif`, `image/bmp`, `image/tiff`, `image/webp`, `video/mp4`, `video/3gpp`, `video/quicktime`, `audio/mpeg`, `audio/wav`, `audio/amr`, `audio/ogg`, `application/pdf`, `text/vcard`, `text/calendar`, `text/plain`). Voice notes are sent as audio files, so they need one of the audio types: an M4A recording is refused. Common alternative names are accepted and sent under the standard name, for example `image/jpg`, `audio/mp3`, `audio/x-wav` and `text/x-vcard`. A file without a type, or with `application/octet-stream` (common for files from cloud storage), gets its type from the file name's extension. The node checks the size and type before uploading anything.
 
 The node outputs `messageId`, `conversationId`, `channel`, `from`, `to`, `status` and `sentAt`. When replying in a conversation, `to` lists the other people in it.
 
@@ -100,7 +100,8 @@ n8n's built-in SMS nodes each connect to one provider, for one channel. Photon g
 - **Fall back from iMessage to SMS.** A text to someone without iMessage fails after it is sent, with the failure code `recipient_unreachable`. Add an iMessage Trigger (or Messaging (Photon) Trigger) on **Failed**, then an If node with these conditions, all of which must be true:
   - `{{ $json.failureCode }}` is equal to `recipient_unreachable`;
   - `{{ $json.isGroup }}` is false, because group MMS needs its own recipients list and `to` is empty for groups;
-  - `{{ $json.to }}` matches the regular expression `^\+1\d{10}$`, because SMS only goes to US numbers, and an iMessage `to` can also be an email address or a number from another country.
+  - `{{ $json.to }}` matches the regular expression `^\+1\d{10}$`, because SMS only goes to US numbers, and an iMessage `to` can also be an email address or a number from another country;
+  - with the Messaging (Photon) Trigger only: `{{ $json.channel }}` is equal to `imessage`, because that trigger also receives failed WhatsApp messages, which fail with `recipient_unreachable` too.
 
   Connect the If node's true output to an SMS node that sends the same `text` to the `to` number. `+1` also covers Canada and the Caribbean, which the SMS node still refuses ("SMS can only be sent to US mobile numbers."). To keep those out of the run too, set the SMS node's Settings > On Error to "Continue". To also catch sends that fail straight away, set the iMessage node's Settings > On Error to "Continue (using error output)" and connect that output to the same SMS node, behind its own check that the number is a US number.
 - **One inbox.** The Messaging (Photon) Trigger receives texts from every channel, and the Messaging (Photon) node replies on whichever channel the conversation is on.

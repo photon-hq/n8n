@@ -105,7 +105,7 @@ The node has three operations: **Message** > **Send**, **Get** and **Get Many**.
 
 | Field | Description |
 | --- | --- |
-| **Channel** | **iMessage**, **WhatsApp**, **SMS** or **Telegram**. Default: **iMessage**. Used to list lines in **From**, to start new conversations, and for **Get Many**. Ignored when replying in a conversation. Accepts an expression, for example `{{ $json.channel }}`. |
+| **Channel** | **iMessage**, **WhatsApp**, **SMS** or **Telegram**. Default: **iMessage**. Used to list lines in **From**, to start new conversations, and for **Get Many**. Ignored when replying in a conversation. Accepts an expression, for example `{{ $json.channel }}`. The expression must give `imessage`, `whatsapp_business`, `sms` or `telegram`; anything else, or nothing, stops with "Channel must be one of imessage, whatsapp_business, sms, telegram (got ...)." |
 | **Project Name or ID** | The Photon project. |
 
 ### Message > Send
@@ -121,7 +121,7 @@ The node has three operations: **Message** > **Send**, **Get** and **Get Many**.
 | **Message** | **Content** = **Text** | The text. |
 | **Input Binary Field** | **Image or File**, **Voice Note** | Binary field with the file. Default: `data`. |
 | **Input Binary Fields** | **Album** | 2 to 10 binary field names, separated by commas. |
-| **Caption** | **This Conversation** with **Image or File** or **Album** | Text under the file. On Telegram it is shown with the file. On iMessage and SMS, which have no captions, it is sent as a separate text message right after the file. |
+| **Caption** | **This Conversation** with **Image or File** or **Album** | Text under the file. On Telegram it is shown with the file. On SMS it is the text of the MMS, sent in the same message as the file, up to 1,600 characters. On iMessage, which has no captions, it is sent as a separate text message right after the file, up to 10,000 characters. Both lengths are checked before the file is sent. |
 | **Options** > **Idempotency Key** | Optional | See [Retries and idempotency](imessage.md#retries-and-idempotency). |
 | **Options** > **Reply to Message ID** | Not for SMS **Contact** or **Group** | Shows the message as a reply to an earlier one. SMS can't reply to a message, so a reply in an SMS conversation stops with an error. |
 | **Options** > **Send as File (Telegram)** | **This Conversation** | Sends photos and videos as files, without compression. Needed for photos over 10 MB. |
@@ -144,7 +144,7 @@ Output:
 }
 ```
 
-`to` lists the recipients: the **To** or **Recipients** you entered, or for **This Conversation** the other people in it (left out for groups of more than 10). When a caption went out as its own text message, `captionMessageId` is that message's ID.
+`to` lists the recipients: the **To** or **Recipients** you entered, or for **This Conversation** the other people in it (left out for groups of more than 10). When a caption went out as its own text message (iMessage), `captionMessageId` is that message's ID.
 
 ### Message > Get
 

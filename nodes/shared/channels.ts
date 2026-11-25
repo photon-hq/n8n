@@ -33,6 +33,11 @@ export interface ChannelDefinition {
 	maxRecipients: number;
 	/** Whether files and photos take a caption. */
 	captions: boolean;
+	/**
+	 * On a channel without captions, whether the caption goes as a text part before the file in the
+	 * same message (SMS: one MMS) instead of as a separate text message right after the file.
+	 */
+	captionAsTextPart?: boolean;
 	/** Placeholder for the To field. */
 	toPlaceholder: string;
 	/** Text and link shown when the project has no line for this channel. */
@@ -75,8 +80,13 @@ export interface ChannelLimits {
 	maxPhotoBytes?: number;
 	/** Media types sent as a photo unless "Send as File" is on. */
 	photoMimeTypes?: string[];
-	/** Longest caption. */
+	/** Longest caption, also where the caption goes as text (see `captions`). */
 	maxCaptionLength?: number;
+	/**
+	 * Longest caption in Unicode code points. For a platform that counts user-perceived characters
+	 * (graphemes), this is never more than it allows: a grapheme is one or more code points.
+	 */
+	maxCaptionCodePoints?: number;
 	/** Fewest and most files in one album. */
 	albumSize?: { min: number; max: number };
 	/** Most bytes of media in one message, all files together. */
@@ -119,6 +129,8 @@ export const IMESSAGE: ChannelDefinition = {
 	limits: {
 		voiceMimeTypes: ['audio/m4a', 'audio/mp4', 'audio/x-m4a', 'audio/x-caf'],
 		voiceFormats: 'M4A or CAF audio',
+		// The caption goes as a separate text message, at most MAX_TEXT_CHARACTERS (10,000 graphemes).
+		maxCaptionCodePoints: 10_000,
 	},
 	triggerNotice:
 		'On a shared line, add your phone number with the iMessage node\'s Contact > Add operation, then text the line from your phone to test this trigger.',
@@ -135,8 +147,9 @@ export const SMS: ChannelDefinition = {
 	contentKinds: ['text', 'file', 'voice'],
 	groups: true,
 	maxRecipients: 8,
-	// Attachment captions are Telegram only.
+	// Attachment captions are Telegram only. A caption goes as the MMS text, before the file.
 	captions: false,
+	captionAsTextPart: true,
 	toPlaceholder: '+14155550123',
 	emptyState: {
 		message: 'This project has no SMS number yet. Buy one in the Photon Dashboard.',
@@ -149,9 +162,11 @@ export const SMS: ChannelDefinition = {
 	// The API rejects parentMessageId on SMS.
 	replyTo: false,
 	// telnyx-service platform plugin (smsMediaMimeTypes, prepareSmsMessage): every file, voice notes
-	// included, must be one of these types, and all media together at most 600,000 bytes.
+	// included, must be one of these types, and all media together at most 600,000 bytes. The MMS
+	// text (the caption) is at most 1,600 characters (measureMms).
 	limits: {
 		maxMessageBytes: 600_000,
+		maxCaptionLength: 1600,
 		fileMimeTypes: [
 			'image/jpeg',
 			'image/png',
