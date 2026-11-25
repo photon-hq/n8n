@@ -92,6 +92,7 @@ The output tells you which number to text:
   "contactId": "...",
   "handle": "+14155550123",
   "lineNumber": "+14155550100",
+  "alreadyAdded": false,
   "waitingForFirstText": true,
   "instructions": "Text +14155550100 from +14155550123 to start the conversation."
 }
@@ -166,16 +167,18 @@ Sends a message, or replies in a conversation.
 | Field | Shown when | Description |
 | --- | --- | --- |
 | **Send To** | Always | **Contact**, **Group** or **This Conversation**. Default: **This Conversation**. |
-| **From** | Always | **Shared Line (Automatic)**, or one of your dedicated lines. Required for **Contact** and **Group**. Leave empty for **This Conversation**: the conversation's line is used. |
+| **From** | Always | **Shared Line (Automatic)**, or one of your dedicated lines. Required for **Contact** and **Group**. Leave empty for **This Conversation**: the conversation's line is used. A line that isn't in the conversation is refused, and the error names the conversation's line. |
 | **To** | **Send To** = **Contact** | A phone number or an email address. |
 | **Recipients** | **Send To** = **Group** | Phone numbers or emails, separated by commas or new lines. Dedicated lines only. |
 | **Conversation ID** | **Send To** = **This Conversation** | Default: `{{ $json.conversationId }}`. |
 | **Content** | Always | **Text**, **Image or File**, or **Voice Note**. |
 | **Message** | **Content** = **Text** | The text to send. |
-| **Input Binary Field** | **Content** = **Image or File** or **Voice Note** | Name of the binary field that holds the file. Default: `data`. Up to 100 MB. |
+| **Input Binary Field** | **Content** = **Image or File** or **Voice Note** | Name of the binary field that holds the file. Default: `data`. Up to 100 MB. A voice note must be M4A or CAF audio (`audio/m4a`, `audio/mp4`, `audio/x-m4a` or `audio/x-caf`). |
 | **Options** > **Idempotency Key** | Optional | See [Retries and idempotency](#retries-and-idempotency). |
-| **Options** > **Reply to Message ID** | Optional | Shows the message as a reply to an earlier message. |
+| **Options** > **Reply to Message ID** | Optional | Shows the message as a reply to an earlier message. Not with **Voice Note**: iMessage sends voice notes as audio messages, which can't be replies. |
 | **Options** > **Text Format** | Optional | **Plain Text** (default) or **Markdown**. |
+
+Voice notes are checked before anything is uploaded. An MP3, which is what most text-to-speech services return, is refused with "The voice note in "data" is audio/mpeg. iMessage voice notes must be M4A or CAF audio". Convert it to M4A first, or send it as **Image or File**.
 
 Phone numbers can be in any common format. A number without `+` and a country code is read as a US number and needs 10 digits. Add the country code for other countries, for example `+447700900123`.
 
@@ -195,7 +198,7 @@ Output:
 }
 ```
 
-`to` is only set for **Contact** and **Group**. To know whether the message was delivered, use the trigger's **Delivered** and **Failed** events.
+For **Contact** and **Group**, `to` lists the recipients. For **This Conversation**, it lists the other people in the conversation; it is left out for groups of more than 10 people. To know whether the message was delivered, use the trigger's **Delivered** and **Failed** events.
 
 ### Message > Get
 
@@ -221,7 +224,7 @@ Output:
 }
 ```
 
-Fields without a value are left out. A reply adds `replyToMessageId`. A failed message adds `failureCode`.
+Fields without a value are left out. A reply adds `replyToMessageId`. A failed message adds `failureCode`. `text` joins several text parts with new lines; a file with a caption and no text gives the caption.
 
 ### Message > Get Many
 
@@ -237,7 +240,7 @@ Lists iMessage messages in the project, newest first. Returns one item per messa
 
 ### Message > Mark as Read
 
-Marks a received message as read.
+Marks a received message as read. This works in direct conversations only: iMessage has no read receipts in groups, so a group message fails with "iMessage can only mark messages as read in direct conversations, not in groups." To skip group messages, put an **If** node on the trigger's `isGroup` before this step.
 
 | Field | Description |
 | --- | --- |
@@ -262,6 +265,7 @@ Output:
 | `contactId` | ID of the contact on your shared line. |
 | `handle` | The contact's phone number or email. |
 | `lineNumber` | The shared line number the contact should text. |
+| `alreadyAdded` | `true` when the contact was already on your shared line. The node then returns the existing contact instead of failing, so you can run it again to get `lineNumber` back. |
 | `waitingForFirstText` | `true` until the contact has texted the line. |
 | `instructions` | A sentence you can send or show to the contact. |
 
@@ -391,6 +395,12 @@ Error messages say what happened and what to do. Most also end with a code in br
 | Shared lines can only reply. This contact needs to text your line first. | `SHARED_LINE_INBOUND_REQUIRED` | Wait for the contact to text the line, or get a dedicated line to start conversations. |
 | Shared lines can't send to groups. | `SHARED_LINE_GROUP_UNSUPPORTED` | Get a dedicated line to message groups. |
 | Your plan's shared-line seats are full. | `SHARED_LINE_CAP_EXCEEDED` | Remove a contact with **Contact** > **Remove**, or upgrade your plan in the Photon Dashboard. |
+| This contact is already on your shared line. | `ASSIGNMENT_EXISTS` | Normally **Contact** > **Add** returns the existing contact with `alreadyAdded: true`. This error appears only if the contact could not be looked up; run the node again. |
+| This project uses a dedicated iMessage line, so it has no shared line to add contacts to. | `IMESSAGE_MODE_DEDICATED` | Send from your dedicated line in **From**. Dedicated lines need no **Contact** > **Add**. |
+| Photon has no free shared line for this contact right now. | `SHARED_LINE_POOL_EXHAUSTED` | Try again later. If it keeps happening, contact Photon support. |
+| Billing for this Photon project isn't set up yet. | `BILLING_NOT_PROVISIONED` | Wait a minute and try again. If it keeps happening, check the project in the Photon Dashboard. |
+| Photon is still applying this project's plan. | `BILLING_ENTITLEMENTS_PENDING` | Happens right after a project is created or its plan changes. Wait a minute and try again. |
+| This file conflicts with an earlier upload that used the same idempotency key. | `ATTACHMENT_CONFLICT` | Make a custom **Idempotency Key** unique per message, or run the workflow again. |
 | Sending is paused because of a billing problem on your Photon account. | `BILLING_SUSPENDED` | Update your billing details in the Photon Dashboard. |
 | Your Photon connection has expired. | `NOT_AUTHENTICATED` | Open the Photon credential in n8n and click **Connect** again. |
 | Your Photon connection doesn't have permission to do this. | `INSUFFICIENT_SCOPE` | Reconnect the credential and approve every permission, including access to this project. |
@@ -410,6 +420,10 @@ The node also checks some things before it calls Photon:
 | "..." is not a valid phone number. | Use the international format, for example `+14155550123`. |
 | This conversation is on WhatsApp. Use the WhatsApp node or Messaging (Photon) to reply. | The conversation came from another channel's trigger. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
 | This conversation has no line from your project, so it can't be replied to. | Check the **Conversation ID**. |
+| This conversation is with your line +1..., not the line in "From". | Leave **From** empty to reply from the conversation's line, or pick that line. |
+| The voice note in "data" is audio/mpeg. iMessage voice notes must be M4A or CAF audio... | Convert the audio to M4A, or send it as **Image or File**. |
+| iMessage can't send a voice note as a reply to another message. | Remove **Reply to Message ID**, or send the audio as **Image or File**. |
+| iMessage can only mark messages as read in direct conversations, not in groups. | Skip **Mark as Read** for group messages (`isGroup` is `true`). |
 | Photon can only send events to an https URL... | Self-hosted only. See [Self-hosted n8n and https](#self-hosted-n8n-and-https). |
 
 With **Settings** > **On Error** > **Continue (using error output)** or **Continue**, a failed item outputs `{ "error": "<message>" }` and the next items still run.

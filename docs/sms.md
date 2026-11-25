@@ -22,7 +22,7 @@ Minimum n8n version: 1.123.
 | --- | --- |
 | Project | Your Photon project. |
 | Send To | **Contact** (one number), **Group** (group MMS with several people) or **This Conversation** (reply in a conversation, for example the one the trigger received). |
-| From | The number to send from. If the project has no SMS number yet, the list links to buying one in the Photon Dashboard. Leave empty when replying in a conversation to use its number. |
+| From | The number to send from. If the project has no SMS number yet, the list links to buying one in the Photon Dashboard. Leave empty when replying in a conversation to use its number; a number that isn't in the conversation is refused. |
 | To | One US mobile number. `+14155550123`, `(415) 555-0123` and `415-555-0123` all work; numbers without a country code are read as US numbers. |
 | Recipients | For Group: up to 8 US or Canadian numbers, separated by commas or new lines. |
 | Conversation ID | For This Conversation: the conversation to reply in. Triggers output it as `conversationId`. |
@@ -37,9 +37,9 @@ Options:
 
 SMS does not support replying to a specific message, so **Reply to Message ID** is not offered. In the Messaging (Photon) node, setting it on an SMS conversation stops the send with an error.
 
-MMS limits: up to 10 files and 600 KB of media per message. Supported types include JPEG, PNG, GIF, WebP, MP4, 3GP, QuickTime video, MP3, WAV, AMR, OGG, PDF, vCard and iCalendar.
+MMS limits: up to 600 KB (600,000 bytes) of media per message. Supported types: JPEG, PNG, GIF, BMP, TIFF, WebP, MP4, 3GP, QuickTime video, MP3, WAV, AMR, OGG, PDF, vCard, iCalendar and plain text (`image/jpeg`, `image/png`, `image/gif`, `image/bmp`, `image/tiff`, `image/webp`, `video/mp4`, `video/3gpp`, `video/quicktime`, `audio/mpeg`, `audio/wav`, `audio/amr`, `audio/ogg`, `application/pdf`, `text/vcard`, `text/calendar`, `text/plain`). Voice notes are sent as audio files, so they need one of the audio types: an M4A recording is refused. The node checks the size and type before uploading anything.
 
-The node outputs `messageId`, `conversationId`, `channel`, `from`, `to`, `status` and `sentAt`.
+The node outputs `messageId`, `conversationId`, `channel`, `from`, `to`, `status` and `sentAt`. When replying in a conversation, `to` lists the other people in it.
 
 ### Message > Get
 
@@ -86,6 +86,9 @@ Texts from ordinary phone numbers are delivered. To test the trigger, text your 
 | Sending is paused because of a billing problem on your Photon account. | Pay the overdue invoices in the Photon Dashboard billing page to resume sending. |
 | This project has no SMS number yet. Buy one in the Photon Dashboard. | Shown in the From list. Buy a number at https://app.photon.codes/project/platforms/sms. |
 | SMS messages can't be sent as a reply to another message. | Remove Reply to Message ID from the options (Messaging (Photon) node only). |
+| The file in "data" is 3 MB. SMS sends up to 600 KB of media per message. | Send a smaller or compressed file. |
+| SMS can't send audio/x-m4a files. | Convert the file to a supported type (see MMS limits above). |
+| This conversation is with your line +1..., not the line in "From". | Leave From empty when replying, or pick the number in the conversation. |
 
 The checks on To and Recipients run in n8n before anything is sent. When you reply in a conversation, Photon checks the numbers when it sends instead, and an unsupported group fails with "Photon can't send messages to this conversation."
 
@@ -93,6 +96,11 @@ The checks on To and Recipients run in n8n before anything is sent. When you rep
 
 n8n's built-in SMS nodes each connect to one provider, for one channel. Photon gives you one account, one credential and one trigger for iMessage, SMS, WhatsApp and Telegram. That makes cross-channel workflows simple:
 
-- **Fall back from iMessage to SMS.** A text to someone without iMessage fails after it is sent, with the failure code `recipient_unreachable`. Add an iMessage Trigger (or Messaging (Photon) Trigger) on **Failed**, an If node that checks `failureCode` is `recipient_unreachable`, and an SMS node that sends the same `text` to the `to` number. To also catch sends that fail straight away, set the iMessage node's Settings > On Error to "Continue (using error output)" and connect that output to the same SMS node.
+- **Fall back from iMessage to SMS.** A text to someone without iMessage fails after it is sent, with the failure code `recipient_unreachable`. Add an iMessage Trigger (or Messaging (Photon) Trigger) on **Failed**, then an If node with these conditions, all of which must be true:
+  - `{{ $json.failureCode }}` is equal to `recipient_unreachable`;
+  - `{{ $json.isGroup }}` is false, because group MMS needs its own recipients list and `to` is empty for groups;
+  - `{{ $json.to }}` matches the regular expression `^\+1\d{10}$`, because SMS only goes to US numbers, and an iMessage `to` can also be an email address or a number from another country.
+
+  Connect the If node's true output to an SMS node that sends the same `text` to the `to` number. `+1` also covers Canada and the Caribbean, which the SMS node still refuses ("SMS can only be sent to US mobile numbers."). To keep those out of the run too, set the SMS node's Settings > On Error to "Continue". To also catch sends that fail straight away, set the iMessage node's Settings > On Error to "Continue (using error output)" and connect that output to the same SMS node, behind its own check that the number is a US number.
 - **One inbox.** The Messaging (Photon) Trigger receives texts from every channel, and the Messaging (Photon) node replies on whichever channel the conversation is on.
 - **One bill and one dashboard** for numbers, campaigns and delivery logs.

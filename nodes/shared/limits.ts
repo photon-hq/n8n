@@ -12,6 +12,11 @@ function megabytes(bytes: number): string {
 	return `${Number.isInteger(tenths) ? tenths : tenths.toFixed(1)} MB`;
 }
 
+/** Sizes under 1 MB in kilobytes (1000 bytes, as the 600 KB MMS limit is), larger in megabytes. */
+function size(bytes: number): string {
+	return bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : megabytes(bytes);
+}
+
 /** Albums hold 2 to 10 files unless a channel says otherwise. */
 const DEFAULT_ALBUM_SIZE = { min: 2, max: 10 };
 
@@ -60,28 +65,59 @@ export async function assertSendLimits(
 		}
 	}
 
-	if (limits.maxFileBytes === undefined && limits.maxPhotoBytes === undefined) return;
+	const checksFiles =
+		limits.maxFileBytes !== undefined ||
+		limits.maxPhotoBytes !== undefined ||
+		limits.maxMessageBytes !== undefined ||
+		limits.fileMimeTypes !== undefined ||
+		(kind === 'voice' && limits.voiceMimeTypes !== undefined);
+	if (!checksFiles) return;
+	let total = 0;
 	for (const binaryProperty of args.binaryProperties) {
 		const binary = ctx.helpers.assertBinaryData(itemIndex, binaryProperty);
-		const size = await binarySize(ctx, itemIndex, binaryProperty, binary);
-		if (limits.maxFileBytes !== undefined && size > limits.maxFileBytes) {
+		const mimeType = fileContentType(binary.mimeType);
+		if (kind === 'voice' && limits.voiceMimeTypes && !limits.voiceMimeTypes.includes(mimeType)) {
 			throw fail(
-				`The file in "${binaryProperty}" is ${megabytes(size)}. ${channel.displayName} accepts files up to ${megabytes(limits.maxFileBytes)}.`,
+				`The voice note in "${binaryProperty}" is ${mimeType}. ${channel.displayName} voice notes must be ${limits.voiceFormats ?? limits.voiceMimeTypes.join(', ')} (${limits.voiceMimeTypes.join(', ')}).`,
+				'Convert the recording first, or send it as Image or File instead of Voice Note.',
+			);
+		}
+		if (limits.fileMimeTypes && !limits.fileMimeTypes.includes(mimeType)) {
+			throw fail(
+				`${channel.displayName} can't send ${mimeType} files (the file in "${binaryProperty}").`,
+				`Supported types: ${limits.fileMimeTypes.join(', ')}.`,
+			);
+		}
+		const bytes = await binarySize(ctx, itemIndex, binaryProperty, binary);
+		if (limits.maxFileBytes !== undefined && bytes > limits.maxFileBytes) {
+			throw fail(
+				`The file in "${binaryProperty}" is ${megabytes(bytes)}. ${channel.displayName} accepts files up to ${megabytes(limits.maxFileBytes)}.`,
 				'Send a smaller file, or compress it first.',
 			);
 		}
-		const isPhoto = (limits.photoMimeTypes ?? []).includes(fileContentType(binary.mimeType));
+		const isPhoto = (limits.photoMimeTypes ?? []).includes(mimeType);
 		if (
 			isPhoto &&
 			!args.sendAsFile &&
 			limits.maxPhotoBytes !== undefined &&
-			size > limits.maxPhotoBytes
+			bytes > limits.maxPhotoBytes
 		) {
 			throw fail(
-				`The photo in "${binaryProperty}" is ${megabytes(size)}. ${channel.displayName} sends photos up to ${megabytes(limits.maxPhotoBytes)}.`,
+				`The photo in "${binaryProperty}" is ${megabytes(bytes)}. ${channel.displayName} sends photos up to ${megabytes(limits.maxPhotoBytes)}.`,
 				`Turn on "Send as File (${channel.displayName})" in Options to send it as a file, or make the photo smaller.`,
 			);
 		}
+		total += bytes;
+	}
+	if (limits.maxMessageBytes !== undefined && total > limits.maxMessageBytes) {
+		const what =
+			args.binaryProperties.length === 1
+				? `The file in "${args.binaryProperties[0]}" is`
+				: 'The files are';
+		throw fail(
+			`${what} ${size(total)}. ${channel.displayName} sends up to ${size(limits.maxMessageBytes)} of media per message.`,
+			'Send a smaller file, or compress it first.',
+		);
 	}
 }
 

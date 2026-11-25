@@ -46,7 +46,9 @@ const PHONE_PUNCTUATION = /[\s\-.()]/g;
  * Normalizes a phone number to E.164 (default country US when no `+`) or lowercases an email.
  * Telegram handles pass through unchanged. Throws InvalidHandleError on invalid input.
  * - Spaces, dashes, dots and parentheses are removed.
- * - 10 digits → `+1` + digits; 11 digits starting with 1 → `+` + digits.
+ * - 10 digits → `+1` + digits; 11 digits starting with 1 → `+` + digits (iMessage and SMS).
+ * - WhatsApp is used worldwide, so its numbers must carry a `+` and country code: a 10-digit
+ *   number is as likely to be Indian as American.
  * - Emails are accepted for iMessage only.
  */
 export function normalizeHandle(platform: Platform, raw: string): string {
@@ -80,6 +82,11 @@ export function normalizeHandle(platform: Platform, raw: string): string {
 	let e164: string;
 	if (compact.startsWith('+')) {
 		e164 = compact;
+	} else if (platform === 'whatsapp_business') {
+		throw new InvalidHandleError(
+			`"${value}" has no country code. WhatsApp numbers need one.`,
+			'Start the number with + and the country code, for example +14155550123 (US) or +447700900123 (UK).',
+		);
 	} else if (/^\d{10}$/.test(compact)) {
 		e164 = `+1${compact}`;
 	} else if (/^1\d{10}$/.test(compact)) {
@@ -154,6 +161,25 @@ export const RECIPIENT_LIMITS: Record<
 	sms: { min: 1, max: 8 },
 };
 
+/**
+ * Normalizes and de-duplicates recipients and checks the platform's participant limits and SMS
+ * country rules, without calling the API. Throws a NodeOperationError for the item.
+ */
+export function assertRecipients(
+	ctx: IExecuteFunctions,
+	platform: Platform,
+	handles: string[],
+	itemIndex: number,
+): string[] {
+	try {
+		const unique = [...new Set(handles.map((handle) => normalizeHandle(platform, handle)))];
+		checkRecipients(platform, unique);
+		return unique;
+	} catch (error) {
+		throw toNodeOperationError(ctx, error, itemIndex);
+	}
+}
+
 function checkRecipients(platform: Platform, handles: string[]): void {
 	if (platform === 'telegram') {
 		throw new InvalidHandleError(
@@ -213,6 +239,8 @@ interface ExecutionCache {
 	spaces: Map<string, Promise<{ spaceId: string; participantIds: string[] }>>;
 	/** Space ID → the project's line in it (see agentOfSpace). */
 	agents: Map<string, Promise<{ senderId: string; handle: string }>>;
+	/** User ID → GET /users/{id}. */
+	userRecords: Map<string, Promise<IDataObject>>;
 }
 
 /**
@@ -228,7 +256,13 @@ function executionCache(ctx: IExecuteFunctions): ExecutionCache {
 	const executionId = ctx.getExecutionId() ?? '';
 	let cache = executionCaches.get(executionId);
 	if (!cache) {
-		cache = { senders: new Map(), users: new Map(), spaces: new Map(), agents: new Map() };
+		cache = {
+			senders: new Map(),
+			users: new Map(),
+			spaces: new Map(),
+			agents: new Map(),
+			userRecords: new Map(),
+		};
 		executionCaches.set(executionId, cache);
 		while (executionCaches.size > MAX_CACHED_EXECUTIONS) {
 			const oldest = executionCaches.keys().next().value as string;
@@ -269,6 +303,21 @@ function userDetails(user: IDataObject): IDataObject {
 	return user.details && typeof user.details === 'object' ? (user.details as IDataObject) : {};
 }
 
+/** GET /users/{id}, cached per execution. */
+async function getUser(
+	ctx: IExecuteFunctions,
+	projectId: string,
+	userId: string,
+): Promise<IDataObject> {
+	return await cached(executionCache(ctx).userRecords, `${projectId}|${userId}`, async () => {
+		const user = await photonRequest<IDataObject>(ctx, {
+			method: 'GET',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
+		});
+		return user ?? {};
+	});
+}
+
 /**
  * Resolves the agent user that sends from a line (resource), for `senderId`.
  *
@@ -303,7 +352,8 @@ export async function resolveSender(
 				'Pass the space ID of a received Telegram message.',
 			);
 		}
-		return await cached(cache.senders, `${projectId}|telegram|${resourceId}`, async () => {
+		// Keyed by chat too: the bot has to be checked against every chat it replies in.
+		return await cached(cache.senders, `${projectId}|telegram|${resourceId}|${spaceId}`, async () => {
 			const space = await photonRequest<IDataObject>(ctx, {
 				method: 'GET',
 				path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(spaceId)}`,
@@ -312,10 +362,7 @@ export async function resolveSender(
 				? (space.participantIds as string[])
 				: [];
 			for (const userId of participantIds) {
-				const user = await photonRequest<IDataObject>(ctx, {
-					method: 'GET',
-					path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
-				});
+				const user = await getUser(ctx, projectId, userId);
 				if (user?.kind === 'agent' && userDetails(user).resourceId === resourceId) {
 					return { senderId: String(user.id), handle: String(user.handle ?? '') };
 				}
@@ -392,10 +439,7 @@ export async function agentOfSpace(
 	return await cached(cache.agents, `${projectId}|${space.id}`, async () => {
 		let shared: { senderId: string; handle: string } | undefined;
 		for (const userId of space.participantIds ?? []) {
-			const user = await photonRequest<IDataObject>(ctx, {
-				method: 'GET',
-				path: `/v1/projects/${encodeURIComponent(projectId)}/users/${encodeURIComponent(userId)}`,
-			});
+			const user = await getUser(ctx, projectId, userId);
 			if (user?.kind !== 'agent' || typeof user.id !== 'string') continue;
 			const details = userDetails(user);
 			if (details.managedBy !== undefined && details.managedBy !== null && details.managedBy !== '') {
@@ -412,6 +456,80 @@ export async function agentOfSpace(
 			{ itemIndex },
 		);
 	});
+}
+
+/**
+ * The line `resourceId` (From) among a conversation's participants, for a reply with an explicit
+ * From. Only reads the participants, so nothing is created when From is wrong. When the line is not
+ * in the conversation, the error names the conversation's own line instead of leaving it to the
+ * API's vague "can't send messages to this conversation".
+ */
+export async function lineInSpace(
+	ctx: IExecuteFunctions,
+	projectId: string,
+	space: { id: string; platform?: string; participantIds?: string[] },
+	resourceId: string,
+	itemIndex?: number,
+): Promise<{ senderId: string; handle: string }> {
+	for (const userId of space.participantIds ?? []) {
+		const user = await getUser(ctx, projectId, userId);
+		if (
+			user?.kind === 'agent' &&
+			typeof user.id === 'string' &&
+			userDetails(user).resourceId === resourceId
+		) {
+			return { senderId: user.id, handle: String(user.handle ?? '') };
+		}
+	}
+	if (space.platform === 'telegram') {
+		throw new NodeOperationError(ctx.getNode(), 'This Telegram chat is not with the selected bot.', {
+			itemIndex,
+			description:
+				'Choose the bot that received the message you are replying to, or leave "From" empty.',
+		});
+	}
+	let line: string | undefined;
+	try {
+		line = (await agentOfSpace(ctx, projectId, space, itemIndex)).handle || undefined;
+	} catch {
+		line = undefined;
+	}
+	if (line) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`This conversation is with your line ${line}, not the line in "From".`,
+			{ itemIndex, description: `Leave "From" empty to reply from ${line}, or pick ${line} in "From".` },
+		);
+	}
+	throw new NodeOperationError(ctx.getNode(), 'The line in "From" is not part of this conversation.', {
+		itemIndex,
+		description: 'Leave "From" empty to reply from the line in the conversation.',
+	});
+}
+
+/**
+ * Handles of the people in a conversation, other than `exceptUserId` (the sending line) and other
+ * lines, for the Send output's `to`. Lookups are cached per execution, and usually already made
+ * while finding the line. Larger groups give undefined rather than being looked up one person at a
+ * time.
+ */
+export async function otherParticipantHandles(
+	ctx: IExecuteFunctions,
+	projectId: string,
+	space: { participantIds?: string[] },
+	exceptUserId: string,
+	max = 10,
+): Promise<string[] | undefined> {
+	const others = (space.participantIds ?? []).filter((userId) => userId !== exceptUserId);
+	if (others.length === 0 || others.length > max) return undefined;
+	const handles: string[] = [];
+	for (const userId of others) {
+		const user = await getUser(ctx, projectId, userId);
+		if (user.kind === 'agent') continue;
+		if (typeof user.handle !== 'string' || user.handle === '') return undefined;
+		handles.push(user.handle);
+	}
+	return handles;
 }
 
 // ---------------------------------------------------------------------------
