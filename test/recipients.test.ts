@@ -94,6 +94,8 @@ describe('normalizeHandle', () => {
 		expect(normalizeHandle('whatsapp_business', '+44 (0)7700 900123')).toBe('+447700900123');
 		// A 0 that belongs to the number stays.
 		expect(normalizeHandle('whatsapp_business', '+39 06 1234 5678')).toBe('+390612345678');
+		// Italy keeps the 0 in international numbers, even when it is written as "(0)".
+		expect(normalizeHandle('whatsapp_business', '+39 (0)2 1234 5678')).toBe('+390212345678');
 	});
 
 	it('rejects letters and short numbers', () => {

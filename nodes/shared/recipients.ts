@@ -43,8 +43,11 @@ const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
 const PHONE_PUNCTUATION = /[\s\-.()\u2010-\u2015\u2212]/g;
 /** Invisible direction marks that phone apps add around copied numbers. */
 const INVISIBLE_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
-/** A national trunk prefix written after the country code: "+44 (0)7700 900123". */
-const TRUNK_PREFIX = /^(\+\d{1,3})\s*\(0\)/;
+/**
+ * A national trunk prefix written after the country code: "+44 (0)7700 900123". Italy, San Marino
+ * and Vatican City (+39, +378, +379) keep the 0 in international numbers, so it stays there.
+ */
+const TRUNK_PREFIX = /^(\+(?!39\b|378\b|379\b)\d{1,3})\s*\(0\)/;
 
 /**
  * Normalizes a phone number to E.164 (default country US when no `+`) or lowercases an email.
@@ -494,7 +497,7 @@ export async function lineInSpace(
 		throw new NodeOperationError(ctx.getNode(), 'This Telegram chat is not with the selected bot.', {
 			itemIndex,
 			description:
-				'Choose the bot that received the message you are replying to, or leave "From" empty.',
+				'Choose the bot that received the message you are replying to, or set "From" to "Line in the Conversation (Automatic)".',
 		});
 	}
 	let line: string | undefined;
@@ -507,12 +510,12 @@ export async function lineInSpace(
 		throw new NodeOperationError(
 			ctx.getNode(),
 			`This conversation is with your line ${line}, not the line in "From".`,
-			{ itemIndex, description: `Leave "From" empty to reply from ${line}, or pick ${line} in "From".` },
+			{ itemIndex, description: `Set "From" to "Line in the Conversation (Automatic)" to reply from ${line}, or pick ${line}.` },
 		);
 	}
 	throw new NodeOperationError(ctx.getNode(), 'The line in "From" is not part of this conversation.', {
 		itemIndex,
-		description: 'Leave "From" empty to reply from the line in the conversation.',
+		description: 'Set "From" to "Line in the Conversation (Automatic)" to reply from the line in the conversation.',
 	});
 }
 
