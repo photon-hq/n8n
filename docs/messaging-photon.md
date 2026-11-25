@@ -21,7 +21,7 @@ For a single channel, the channel nodes are simpler: [iMessage](imessage.md), [W
 
 Template: **Answer iMessage, WhatsApp, SMS and Telegram with one AI agent**. TODO(link: template)
 
-The workflow has three steps: a trigger, an AI agent, and a reply in the same conversation.
+The workflow has four steps: a trigger, a check that the reply can be sent, an AI agent, and a reply in the same conversation.
 
 ### 1. Messaging (Photon) Trigger
 
@@ -32,7 +32,23 @@ The workflow has three steps: a trigger, an AI agent, and a reply in the same co
 
 The output has a `channel` field: `imessage`, `whatsapp_business`, `sms` or `telegram`. The rest is the same on every channel. See [Output](#output).
 
-### 2. AI Agent, with Messaging (Photon) as a tool
+Keep **Trigger On** at **New Message** only. **Delivered** and **Failed** also run for the replies this workflow sends, so the workflow would answer its own replies again and again. If you need them, branch on `{{ $json.event }}` before the agent.
+
+### 2. Skip Telegram groups
+
+Telegram bots can only reply in private chats, but the trigger also runs for messages in groups your bot is in. A reply there always fails. Skip them before the agent:
+
+1. Add an **If** node after the trigger.
+2. Add two conditions, combined with **OR**:
+   - `{{ $json.channel }}` (String) **is not equal to** `telegram`.
+   - `{{ $json.isGroup }}` (Boolean) **is false**.
+3. Connect the **true** output to the AI agent. Leave the **false** output empty.
+
+`isGroup` is `true` for every conversation that is not a one-to-one chat, on every channel. iMessage and SMS groups pass this check because dedicated lines can reply there. A shared iMessage line can't reply in groups, so if you only have the shared line, check `{{ $json.isGroup }}` **is false** for every channel instead.
+
+If your project has no Telegram bot, you can leave this step out.
+
+### 3. AI Agent, with Messaging (Photon) as a tool
 
 1. Add an **AI Agent** after the trigger. Connect a chat model.
 2. Set the prompt source to **Define below**, and the prompt to `{{ $json.text }}`.
@@ -49,7 +65,7 @@ Let the last step send the reply. If the agent also has a tool that sends, the p
 
 On self-hosted n8n, community nodes only show up as tools when `N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE` is `true`. Set it if **Messaging (Photon) Tool** is missing.
 
-### 3. Reply with Send To = This Conversation
+### 4. Reply with Send To = This Conversation
 
 1. Add **Messaging (Photon)** after the agent.
 2. **Resource**: **Message**. **Operation**: **Send**.
@@ -110,7 +126,7 @@ The node has three operations: **Message** > **Send**, **Get** and **Get Many**.
 | **Options** > **Send as File (Telegram)** | Optional | Sends photos and videos as files, without compression. Needed for photos over 10 MB. |
 | **Options** > **Text Format** | Optional | **Plain Text** or **Markdown**. |
 
-**From** lists the dedicated lines of the chosen **Channel**. It has no **Shared Line (Automatic)** choice. To send from a shared line outside a reply, use the channel node.
+**From** lists the dedicated lines of the chosen **Channel**. For **iMessage** it also offers **Shared Line (Automatic)**, which works as in the [iMessage node](imessage.md#message--send). Other channels have no shared-line choice.
 
 Output:
 
@@ -140,9 +156,9 @@ Lists the messages of one channel, the one in **Channel**, newest first. Same fi
 | Field | Description |
 | --- | --- |
 | **Project Name or ID** | The project to listen to. |
-| **Trigger On** | **New Message**, **Delivered**, **Failed**. Default: **New Message**. |
-| **Channels** | Only trigger for these channels. Leave empty for every channel. |
-| **Options** > **Ignore Messages Sent by This Project** | Default on. Skips messages your own lines sent, so an auto-reply can't trigger itself. |
+| **Trigger On** | **New Message**, **Delivered**, **Failed**. Default: **New Message**. A workflow that replies should trigger on **New Message** only, or check `event` first: **Delivered** and **Failed** also run for its own replies. The node shows a notice when **New Message** is chosen together with **Delivered** or **Failed**. |
+| **Channels** | Only trigger for these channels. Leave empty for every channel. While Telegram can trigger it, the node shows a notice that Telegram group messages can't be answered. |
+| **Options** > **Ignore Messages Sent by This Project** | Default on. Skips **New Message** events for messages sent by your project's dedicated lines. It does not skip messages sent from a shared line, which can't be told apart from other projects' shared lines, and it never skips **Delivered** or **Failed**. |
 | **Options** > **Include Raw Event** | Default off. Adds the full Photon event under `raw`. |
 
 To filter by line, use a channel trigger and its **Only These Lines** option, or an **If** node on `to`.
@@ -171,7 +187,7 @@ Every field is described in [iMessage Trigger output](imessage.md#output). `from
 
 To handle a channel differently, add a **Switch** node on `{{ $json.channel }}`.
 
-`failureReason` on a **Failed** event includes channel advice. For example, on WhatsApp `recipient_unreachable` explains the 24-hour window. On Telegram it explains that the person has to open the bot and press **Start** first.
+`failureReason` on a **Failed** event includes channel advice. For example, on WhatsApp `recipient_unreachable` says the number is not on WhatsApp or the 24-hour window has closed. On Telegram it explains that the person has to open the bot and press **Start** first.
 
 ## Messaging (Photon) and channel nodes
 
@@ -182,7 +198,7 @@ To handle a channel differently, add a **Switch** node on `{{ $json.channel }}`.
 | Get, Get Many | Yes | Yes. **Get Many** is per channel. |
 | **Contact** > **Add**, **Remove** (shared lines) | Yes | No |
 | Channel-only actions, like **Mark as Read** | Yes | No |
-| **Shared Line (Automatic)** in **From** | Yes | No |
+| **Shared Line (Automatic)** in **From** | Yes | iMessage only |
 | Trigger: **Only These Lines** | Yes | No. Use **Channels**. |
 
 A channel node can't reply to a conversation from another channel. The iMessage node, given a WhatsApp conversation, fails with "This conversation is on WhatsApp. Use the WhatsApp node or Messaging (Photon) to reply."

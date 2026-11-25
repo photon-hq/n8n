@@ -47,9 +47,9 @@ Send returns `messageId`, `conversationId`, `channel` (`whatsapp_business`), `fr
 | --- | --- |
 | Project | The Photon project to listen to. |
 | Trigger On | **New Message** (someone messaged your number), **Delivered** (a message you sent was delivered) and **Failed** (a message you sent could not be delivered). |
-| Options > Ignore Messages Sent by This Project | On by default, so an auto-reply never triggers itself. |
+| Options > Ignore Messages Sent by This Project | On by default. Skips **New Message** events for messages your project's numbers sent. It never skips **Delivered** or **Failed**, so a workflow that replies should trigger on **New Message** only, or check `event` first. |
 | Options > Include Raw Event | Adds the full Photon event under `raw`. |
-| Options > Only These Lines | Only trigger for these WhatsApp Business numbers. |
+| Options > Only These Lines | Only trigger for these WhatsApp Business numbers. If a chosen number can't be found when the workflow is activated, activation fails. |
 
 Each item has `event`, `channel`, `conversationId`, `messageId`, `from`, `to`, `text`, `attachments`, `isGroup`, `receivedAt` and `status`. Failed events add `failureCode` and `failureReason`.
 
@@ -87,6 +87,7 @@ To stay inside the window, reply from a workflow started by **New Message**. To 
 | --- | --- |
 | `message_delivery_failed` | Meta did not deliver the message. Usually the 24-hour window has closed. |
 | `message_rejected` | Meta refused the message when it was sent. Usually the 24-hour window, otherwise check the number and text. |
+| `recipient_unreachable` | WhatsApp could not reach the person. Either the number is not on WhatsApp, or the 24-hour window has closed. Check the number; if it is on WhatsApp, wait for the contact to message you again. |
 | `message_rate_limited` | Too many messages too quickly. Slow down before sending again. |
 | `sender_not_authorized` | Meta no longer accepts this number's access. Reconnect it in the Photon Dashboard. |
 | `message_submission_unknown` | Photon could not confirm whether Meta got the message. Check before resending. |

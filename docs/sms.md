@@ -60,9 +60,9 @@ Mark as Read is not offered: SMS has no read receipts.
 
 Options:
 
-- **Ignore Messages Sent by This Project** (on by default): skips messages your own numbers sent, so an auto-reply can never trigger itself.
+- **Ignore Messages Sent by This Project** (on by default): skips **New Message** events for messages your project's numbers sent. It never skips **Delivered** or **Failed**, so a workflow that replies should trigger on **New Message** only, or check `event` first.
 - **Include Raw Event**: adds the full Photon event under `raw`.
-- **Only These Lines**: only trigger for messages to or from these numbers.
+- **Only These Lines**: only trigger for messages to or from these numbers. If a chosen number can't be found when the workflow is activated, activation fails.
 
 Each item has `event`, `channel`, `conversationId`, `messageId`, `from`, `to`, `text`, `attachments`, `isGroup`, `receivedAt` and `status`. Failed events add `failureCode` and `failureReason`.
 
