@@ -20,6 +20,7 @@ async function getLines(this: ILoadOptionsFunctions): Promise<INodePropertyOptio
 	}
 	return await makeGetLines(channel.platform, channel.emptyState, {
 		sharedLine: Boolean(channel.assignmentsSegment),
+		conversationLine: true,
 	}).call(this);
 }
 

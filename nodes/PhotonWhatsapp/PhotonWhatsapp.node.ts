@@ -39,7 +39,7 @@ export class PhotonWhatsapp implements INodeType {
 	methods = {
 		loadOptions: {
 			getProjects,
-			getLines: makeGetLines(WHATSAPP.platform, WHATSAPP.emptyState),
+			getLines: makeGetLines(WHATSAPP.platform, WHATSAPP.emptyState, { conversationLine: true }),
 		},
 	};
 

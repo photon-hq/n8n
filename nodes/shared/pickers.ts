@@ -139,12 +139,15 @@ export const SHARED_LINE = 'shared';
  * - `sharedLine`: offer "Shared Line (Automatic)" first (and only, when there is no dedicated line).
  * - `allowEmpty`: return an empty list instead of throwing, for optional filters such as a
  *   trigger's "Only These Lines" on a project that only uses shared lines.
+ * - `conversationLine`: offer "Line in the Conversation (Automatic)" (value `''`) first, for an
+ *   action node's From. Replies leave From empty; without this option the editor marks the empty
+ *   value as unsupported.
  */
 
 export function makeGetLines(
 	platform: Platform,
 	emptyState: { message: string; url: string },
-	options: { sharedLine?: boolean; allowEmpty?: boolean } = {},
+	options: { sharedLine?: boolean; allowEmpty?: boolean; conversationLine?: boolean } = {},
 ): (this: ILoadOptionsFunctions) => Promise<INodePropertyOptions[]> {
 	return async function (this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
 		const projectId = projectIdFrom(this.getCurrentNodeParameter('project'));
@@ -165,7 +168,16 @@ export function makeGetLines(
 					},
 				]
 			: [];
-		if (lines.length === 0 && shared.length) return shared;
+		const automatic: INodePropertyOptions[] = options.conversationLine
+			? [
+					{
+						name: 'Line in the Conversation (Automatic)',
+						value: '',
+						description: 'For This Conversation: reply from the line the conversation is with',
+					},
+				]
+			: [];
+		if (lines.length === 0 && shared.length) return [...automatic, ...shared];
 		if (lines.length === 0 && options.allowEmpty) return [];
 		if (lines.length === 0) {
 			throw new NodeOperationError(this.getNode(), emptyState.message, {
@@ -173,6 +185,7 @@ export function makeGetLines(
 			});
 		}
 		return [
+			...automatic,
 			...shared,
 			...lines
 				.map((line) => ({ name: lineLabel(line), value: line.resourceId }))

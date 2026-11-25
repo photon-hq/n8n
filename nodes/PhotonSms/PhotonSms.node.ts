@@ -38,7 +38,7 @@ export class PhotonSms implements INodeType {
 	methods = {
 		loadOptions: {
 			getProjects,
-			getLines: makeGetLines(SMS.platform, SMS.emptyState),
+			getLines: makeGetLines(SMS.platform, SMS.emptyState, { conversationLine: true }),
 		},
 	};
 

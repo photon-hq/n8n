@@ -206,6 +206,17 @@ describe('Only These Lines filter', () => {
 		expect(json).toHaveBeenCalledWith({ received: true, skipped: 'line' });
 	});
 
+	it('reads a comma-separated string from an expression as a list of lines', async () => {
+		const { ctx } = delivery({ options: { lines: `pho_res_other, ${LINE}` } });
+		const staticData = ctx.getWorkflowStaticData('node');
+		staticData.lineHandles = { [LINE]: '+14155550000' };
+		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeDefined();
+
+		const other = delivery({ options: { lines: 'pho_res_other' } });
+		other.ctx.getWorkflowStaticData('node').lineHandles = { pho_res_other: '+14155559999' };
+		expect((await handleWebhook(other.ctx, [IMESSAGE])).workflowData).toBeUndefined();
+	});
+
 	it('runs for a message to a selected line, by handle', async () => {
 		const { ctx } = delivery({ options: { lines: [LINE] } });
 		const staticData = ctx.getWorkflowStaticData('node');
@@ -342,7 +353,8 @@ describe('line pickers and shared lines', () => {
 		const { ctx } = fakeContext([noLines], { currentParameters: { project: PROJECT } });
 		const getLines = new PhotonImessage().methods.loadOptions.getLines;
 		const options = await getLines.call(ctx);
-		expect(options.map((option) => option.value)).toEqual([SHARED_LINE]);
+		expect(options.map((option) => option.value)).toEqual(['', SHARED_LINE]);
+		expect(options[0].name).toBe('Line in the Conversation (Automatic)');
 	});
 
 	it('Messaging (Photon) offers the shared line for iMessage only', async () => {
@@ -350,7 +362,7 @@ describe('line pickers and shared lines', () => {
 		const imessage = fakeContext([noLines], {
 			currentParameters: { project: PROJECT, channel: 'imessage' },
 		});
-		expect((await getLines.call(imessage.ctx)).map((option) => option.value)).toEqual([SHARED_LINE]);
+		expect((await getLines.call(imessage.ctx)).map((option) => option.value)).toEqual(['', SHARED_LINE]);
 
 		const sms = fakeContext([noLines], { currentParameters: { project: PROJECT, channel: 'sms' } });
 		await expect(getLines.call(sms.ctx)).rejects.toThrow(/no SMS number yet/);

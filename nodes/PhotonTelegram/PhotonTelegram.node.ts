@@ -39,7 +39,7 @@ export class PhotonTelegram implements INodeType {
 	methods = {
 		loadOptions: {
 			getProjects,
-			getLines: makeGetLines(TELEGRAM.platform, TELEGRAM.emptyState),
+			getLines: makeGetLines(TELEGRAM.platform, TELEGRAM.emptyState, { conversationLine: true }),
 		},
 	};
 
