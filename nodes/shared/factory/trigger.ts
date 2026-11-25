@@ -273,11 +273,18 @@ export async function handleWebhook(
 	return { workflowData: [ctx.helpers.returnJsonArray([output])] };
 }
 
-/** The "Only These Lines" selection (line resource IDs). Empty means every line. */
+/**
+ * The "Only These Lines" selection (line resource IDs). Empty means every line. An expression may
+ * give a string instead of a list ("pho_res_a, pho_res_b"), which is split on commas, so the
+ * filter never turns off silently.
+ */
 function selectedLines(options: IDataObject): string[] {
 	const lines = options.lines;
-	if (!Array.isArray(lines)) return [];
-	return lines.filter((line): line is string => typeof line === 'string' && line !== '');
+	const values = Array.isArray(lines) ? lines : typeof lines === 'string' ? lines.split(',') : [];
+	return values
+		.filter((line): line is string => typeof line === 'string')
+		.map((line) => line.trim())
+		.filter((line) => line !== '');
 }
 
 /**
