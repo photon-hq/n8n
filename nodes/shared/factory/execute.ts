@@ -48,7 +48,7 @@ export async function executeAction(
 					result = await sendMessage(ctx, channels, projectId, itemIndex);
 					break;
 				case 'message.get':
-					result = await getMessage(ctx, projectId, itemIndex);
+					result = await getMessage(ctx, channels, projectId, itemIndex);
 					break;
 				case 'message.getAll':
 					result = await listMessages(ctx, channels, projectId, itemIndex);
@@ -58,14 +58,14 @@ export async function executeAction(
 					break;
 				case 'message.edit':
 				case 'message.delete':
-					result = await editOrDelete(ctx, operation, projectId, itemIndex);
+					result = await editOrDelete(ctx, channels, operation, projectId, itemIndex);
 					break;
 				case 'contact.add':
 				case 'contact.remove':
 					result = await changeContact(ctx, channels, operation, projectId, itemIndex);
 					break;
 				case 'conversation.typing':
-					result = await setTyping(ctx, projectId, itemIndex);
+					result = await setTyping(ctx, channels, projectId, itemIndex);
 					break;
 				default:
 					throw new NodeOperationError(ctx.getNode(), `Unsupported operation "${key}"`, {
@@ -263,13 +263,55 @@ async function sendMessage(
 
 // ── Messages by ID ────────────────────────────────────────────────────────────
 
-async function getMessage(ctx: IExecuteFunctions, projectId: string, itemIndex: number) {
+async function getMessage(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+) {
+	const message = await getOwnChannelMessage(ctx, channels, projectId, itemIndex);
+	return simplifyMessage(message);
+}
+
+/**
+ * GET a message by the `messageId` parameter. A single-channel node refuses a message from
+ * another channel, and words API errors for its channel; Messaging (Photon) takes any channel.
+ */
+async function getOwnChannelMessage(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+): Promise<PhotonMessage> {
 	const messageId = requireString(ctx, 'messageId', itemIndex);
+	const only = channels.length === 1 ? channels[0] : undefined;
 	const message = await photonRequest<PhotonMessage>(ctx, {
 		method: 'GET',
 		path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}`,
+		platform: only?.platform,
 	});
-	return simplifyMessage(message);
+	assertOwnChannel(ctx, only, 'message', message.platform, itemIndex);
+	return message;
+}
+
+/** Refuses a message or conversation from another channel on a single-channel node. */
+function assertOwnChannel(
+	ctx: IExecuteFunctions,
+	only: ChannelDefinition | undefined,
+	what: 'message' | 'conversation',
+	platform: string | undefined,
+	itemIndex: number,
+): void {
+	if (!only || !platform || platform === only.platform) return;
+	const other = channelFor(platform)?.displayName ?? platform;
+	throw new NodeOperationError(
+		ctx.getNode(),
+		`This ${what} is on ${other}, not ${only.displayName}.`,
+		{
+			itemIndex,
+			description: `Use the ID of a ${only.displayName} ${what}, or the ${other} node.`,
+		},
+	);
 }
 
 async function listMessages(
@@ -333,27 +375,35 @@ async function markRead(ctx: IExecuteFunctions, projectId: string, itemIndex: nu
 	return { messageId, read: true };
 }
 
+/**
+ * Edit and Delete are sent as messages (`message.update`, `message.delete`) that point at the
+ * original. The API accepts them (202, status `dispatched`) before the channel applies them, so
+ * the output reports that status, and the outcome arrives later as a Delivered or Failed event.
+ */
 async function editOrDelete(
 	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
 	operation: string,
 	projectId: string,
 	itemIndex: number,
 ) {
+	const original = await getOwnChannelMessage(ctx, channels, projectId, itemIndex);
 	const messageId = requireString(ctx, 'messageId', itemIndex);
-	const original = await photonRequest<PhotonMessage>(ctx, {
-		method: 'GET',
-		path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}`,
-	});
+	const platform = original.platform as Platform;
 	const senderId = original.sentBy?.id;
 	if (!senderId || original.sentBy?.kind === 'human') {
 		throw new NodeOperationError(ctx.getNode(), 'Only messages your project sent can be changed.', {
 			itemIndex,
 		});
 	}
-	const body =
-		operation === 'edit'
-			? content.textUpdate(ctx.getNodeParameter('text', itemIndex) as string)
-			: content.messageDelete();
+	let body: IDataObject;
+	if (operation === 'edit') {
+		const options = ctx.getNodeParameter('options', itemIndex, {}) as IDataObject;
+		const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
+		body = content.textUpdate(ctx.getNodeParameter('text', itemIndex) as string, format);
+	} else {
+		body = content.messageDelete();
+	}
 	const sent = await photonRequest<PhotonMessage>(ctx, {
 		method: 'POST',
 		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
@@ -363,13 +413,15 @@ async function editOrDelete(
 			content: body,
 			parentMessageId: messageId,
 		}),
+		platform,
 		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, `message.${operation}`),
 	});
 	return {
 		messageId,
 		conversationId: original.space.id,
-		[operation === 'edit' ? 'edited' : 'deleted']: true,
+		channel: original.platform,
 		actionMessageId: sent.id,
+		status: sent.status === 'dispatched' ? 'sent' : sent.status,
 	};
 }
 
@@ -476,15 +528,28 @@ async function sharedLineFor(
 
 // ── Typing ────────────────────────────────────────────────────────────────────
 
-async function setTyping(ctx: IExecuteFunctions, projectId: string, itemIndex: number) {
+async function setTyping(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+) {
 	const conversationId = requireString(ctx, 'conversationId', itemIndex);
 	const typing = ctx.getNodeParameter('typing', itemIndex) as boolean;
 	const space = await getSpace(ctx, projectId, conversationId);
+	assertOwnChannel(
+		ctx,
+		channels.length === 1 ? channels[0] : undefined,
+		'conversation',
+		space.platform,
+		itemIndex,
+	);
 	const { senderId } = await agentOfSpace(ctx, projectId, space, itemIndex);
 	await photonRequest(ctx, {
 		method: 'POST',
 		path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(conversationId)}/typing`,
 		body: { senderId, typing },
+		platform: space.platform,
 		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'conversation.typing', String(typing)),
 	});
 	return { conversationId, typing };
