@@ -87,7 +87,7 @@ With **Send To** = **This Conversation**, the node looks up the conversation:
 
 So one Send node answers every channel. A WhatsApp message gets a WhatsApp reply from the same WhatsApp number. A Telegram message gets a reply from the same bot.
 
-If you do set **From**, it must be a line of that conversation's channel. A line from another channel fails with "The selected line cannot send on this channel."
+If you do set **From**, it must be a line of that conversation's channel. A line that isn't in the conversation fails with "This conversation is with your line +1..., not the line in "From"." (on Telegram: "This Telegram chat is not with the selected bot.").
 
 Each channel still has its own rules. A reply that breaks one fails with a clear error, or later with a **Failed** event:
 
