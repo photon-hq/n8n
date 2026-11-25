@@ -47,7 +47,8 @@ const INVISIBLE_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
  * A national trunk prefix written after the country code: "+44 (0)7700 900123". Italy, San Marino
  * and Vatican City (+39, +378, +379) keep the 0 in international numbers, so it stays there.
  */
-const TRUNK_PREFIX = /^(\+(?!39\b|378\b|379\b)\d{1,3})\s*\(0\)/;
+const TRUNK_PREFIX =
+	/^\(?(\+(?!39\b|378\b|379\b)\d{1,3})\)?[\s\-.\u2010-\u2015\u2212]*\(\s*0\s*\)/;
 
 /**
  * Normalizes a phone number to E.164 (default country US when no `+`) or lowercases an email.

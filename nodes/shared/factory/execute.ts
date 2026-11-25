@@ -188,7 +188,7 @@ async function sendMessage(
 		!channel.captions && (kind === 'file' || kind === 'album') && caption.trim() !== '';
 	const captionPart = textCaption && channel.captionAsTextPart === true;
 	const separateCaption = textCaption && !captionPart;
-	const inlineCaption = channel.captions ? caption : '';
+	const inlineCaption = channel.captions && caption.trim() !== '' ? caption : '';
 	const sendAsFile = channel.platform === 'telegram' && options.telegramSendAsFile === true;
 	const binaryProperties =
 		kind === 'album'
