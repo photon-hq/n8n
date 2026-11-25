@@ -371,7 +371,7 @@ async function assertWhatsAppWindow(
 		{
 			itemIndex,
 			description:
-				'Wait for the contact to message you again, then reply. Meta refuses messages sent outside this window.',
+				"Wait for the contact to message you again, then reply. Meta refuses messages sent outside this window. Locations, contact cards, reactions and button replies aren't listed by Photon yet, so they aren't counted: if the contact sent one recently, send with Send To = Contact and their phone number, which skips this check.",
 		},
 	);
 }

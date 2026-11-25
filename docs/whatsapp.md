@@ -65,6 +65,8 @@ WhatsApp only allows messages within 24 hours of the contact's last message. Thi
 
 When you reply in a conversation (**Send To** = **This Conversation**), the node first looks up the contact's last message there. If it is older than 24 hours, the node stops with "WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was 30 hours ago." and nothing is sent. If the lookup fails or finds no message from the contact among the conversation's last 100 messages, the message is sent as usual.
 
+Photon doesn't list some kinds of incoming messages yet: locations, contact cards, reactions and button replies. They reopen Meta's window but aren't counted here, so a reply right after one of them can be refused although Meta would deliver it. In that case send with **Send To** = **Contact** and the contact's phone number, which skips the check.
+
 Sends to a **Contact** are not checked. Outside the window they succeed and return `status: sent`; Meta then refuses the message, and the trigger fires **Failed** with a `failureCode` such as `message_delivery_failed` and a `failureReason` that explains the window. To be told about these, select **Failed** in **Trigger On**.
 
 To stay inside the window, reply from a workflow started by **New Message**. To reach the contact again after 24 hours, wait for them to message you first.
