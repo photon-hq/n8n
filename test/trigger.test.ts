@@ -74,6 +74,7 @@ function delivery(opts: DeliveryOptions = {}) {
 	};
 	const status = vi.fn();
 	const json = vi.fn();
+	const setHeader = vi.fn();
 	status.mockReturnValue({ json });
 	const parameters: Record<string, unknown> = {
 		events: opts.events ?? ['message.received'],
@@ -81,7 +82,7 @@ function delivery(opts: DeliveryOptions = {}) {
 		options: opts.options ?? {},
 	};
 	const ctx = {
-		getResponseObject: () => ({ status, setHeader: vi.fn() }),
+		getResponseObject: () => ({ status, setHeader }),
 		getRequestObject: () => ({ rawBody: body }),
 		getWorkflowStaticData: () => staticData,
 		getHeaderData: () => ({
@@ -93,7 +94,7 @@ function delivery(opts: DeliveryOptions = {}) {
 		getNode: () => ({ name: 'Trigger' }),
 		helpers: { returnJsonArray: (items: IDataObject[]) => items.map((item) => ({ json: item })) },
 	} as unknown as IWebhookFunctions;
-	return { ctx, status, json, staticData };
+	return { ctx, status, json, setHeader, staticData };
 }
 
 describe('handleWebhook', () => {
@@ -130,9 +131,10 @@ describe('handleWebhook', () => {
 	});
 
 	it('asks Photon to retry (503, never 410) while no destination is stored yet', async () => {
-		const { ctx, status } = delivery({ staticData: {} });
+		const { ctx, status, setHeader } = delivery({ staticData: {} });
 		await handleWebhook(ctx, [IMESSAGE]);
 		expect(status).toHaveBeenCalledWith(503);
+		expect(setHeader).toHaveBeenCalledWith('Retry-After', '5');
 		expect(status).not.toHaveBeenCalledWith(410);
 	});
 

@@ -417,6 +417,18 @@ describe('deleteDestination', () => {
 		]);
 	});
 
+	it('after deleting the stored destination, also deletes a newer unsaved one for the same URL', async () => {
+		// A failed re-publish: the stored D1 is from before it, the D2 it created was never saved.
+		const { ctx } = makeCtx({ staticData: { destination: stored() } });
+		request.mockResolvedValueOnce(undefined);
+		paginate.mockResolvedValueOnce([remote('d2_unsaved', URL_PROD), { destinationId: 'x', url: URL_PROD }]);
+		expect(await deleteDestination(ctx)).toBe(true);
+		expect(calls('DELETE').map((call) => call.path)).toEqual([
+			`/v1/projects/${PROJECT}/webhooks/destinations/pho_whd_stored`,
+			`/v1/projects/${PROJECT}/webhooks/destinations/d2_unsaved`,
+		]);
+	});
+
 	it('never fails deactivation when the cleanup lookup fails', async () => {
 		const { ctx } = makeCtx();
 		paginate.mockRejectedValueOnce(httpError(500));

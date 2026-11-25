@@ -461,8 +461,8 @@ export async function createDestination(
  * key), and n8n also runs this hook after a failed activation, so a copy on another instance must
  * not delete the original's live destination. A stored destination for another URL is forgotten,
  * not deleted; the create-time cleanup (isStaleOwnDestination) removes it when that is safe.
- * Without a stored destination for the current URL, this instance's destinations for exactly that
- * URL are deleted instead (see deleteUnsavedDestination).
+ * This instance's other destinations for exactly the current URL are deleted too (see
+ * deleteUnsavedDestination).
  */
 export async function deleteDestination(ctx: IHookFunctions): Promise<boolean> {
 	const staticData = ctx.getWorkflowStaticData('node');
@@ -470,9 +470,10 @@ export async function deleteDestination(ctx: IHookFunctions): Promise<boolean> {
 	const url = ctx.getNodeWebhookUrl('default');
 	if (stored && stored.url === url) {
 		await deleteRemote(ctx, stored.projectId, stored.id);
-	} else if (url) {
-		await deleteUnsavedDestination(ctx, url);
 	}
+	// Also after deleting the stored one: a failed re-activation may have created a newer
+	// destination for the same URL that was never saved.
+	if (url) await deleteUnsavedDestination(ctx, url);
 	delete staticData[STORED_DESTINATION_KEY];
 	return true;
 }
@@ -495,7 +496,11 @@ async function deleteUnsavedDestination(ctx: IHookFunctions, url: string): Promi
 			'destinations',
 		);
 		for (const remote of candidates) {
-			if (remote.url === url && remote.name.startsWith(taggedNamePrefix(tag))) {
+			if (
+				remote.url === url &&
+				typeof remote.name === 'string' &&
+				remote.name.startsWith(taggedNamePrefix(tag))
+			) {
 				await deleteRemote(ctx, projectId, remote.destinationId);
 			}
 		}
