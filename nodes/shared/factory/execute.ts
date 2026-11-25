@@ -2,7 +2,7 @@ import { NodeOperationError } from 'n8n-workflow';
 import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
 import { uploadBinary } from '../attachments';
 import { asNodeError, problemCode } from '../errors';
-import { channelFor, type ChannelDefinition } from '../channels';
+import { ALL_CHANNELS, channelFor, type ChannelDefinition } from '../channels';
 import { content, buildSendBody } from '../content';
 import { itemIdempotencyKey } from '../idempotency';
 import { assertSendLimits } from '../limits';
@@ -57,7 +57,7 @@ export async function executeAction(
 					result = await listMessages(ctx, channels, projectId, itemIndex);
 					break;
 				case 'message.markRead':
-					result = await markRead(ctx, projectId, itemIndex);
+					result = await markRead(ctx, channels, projectId, itemIndex);
 					break;
 				case 'message.edit':
 				case 'message.delete':
@@ -470,18 +470,41 @@ async function listMessages(
 	return messages.map(simplifyMessage);
 }
 
-async function markRead(ctx: IExecuteFunctions, projectId: string, itemIndex: number) {
+/** The channels that can mark messages as read, for errors: "iMessage". */
+const READABLE_CHANNELS = ALL_CHANNELS.filter((channel) =>
+	channel.operations.includes('message.markRead'),
+)
+	.map((channel) => channel.displayName)
+	.join(' and ');
+
+/**
+ * Marks a received message as read. The message is fetched first, so a single-channel node
+ * refuses another channel's message and the API's OPERATION_UNAVAILABLE can be worded for the
+ * message's channel: the API answers it both for a channel that can't mark messages as read
+ * (base-bffs `getReadableMessage`) and, on iMessage, for a group message (imessage-service
+ * "Read is only supported in direct iMessage conversations").
+ */
+async function markRead(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+) {
+	const message = await getOwnChannelMessage(ctx, channels, projectId, itemIndex);
 	const messageId = requireString(ctx, 'messageId', itemIndex);
+	const channel = channelFor(message.platform);
 	try {
 		await photonRequest(ctx, {
 			method: 'POST',
 			path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+			platform: channel?.platform,
 			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.markRead'),
 		});
 	} catch (error) {
-		// Mark as Read is offered on iMessage only, where the one action it can't do is a group
-		// message: imessage-service answers "Read is only supported in direct iMessage conversations".
-		if (problemCode(error) === 'OPERATION_UNAVAILABLE') {
+		if (problemCode(error) !== 'OPERATION_UNAVAILABLE') {
+			throw asNodeError(ctx.getNode(), error, itemIndex);
+		}
+		if (message.platform === 'imessage') {
 			throw new NodeOperationError(
 				ctx.getNode(),
 				'iMessage can only mark messages as read in direct conversations, not in groups.',
@@ -492,7 +515,14 @@ async function markRead(ctx: IExecuteFunctions, projectId: string, itemIndex: nu
 				},
 			);
 		}
-		throw asNodeError(ctx.getNode(), error, itemIndex);
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`${channel?.displayName ?? 'This channel'} can't mark messages as read.`,
+			{
+				itemIndex,
+				description: `Only ${READABLE_CHANNELS} messages can be marked as read.`,
+			},
+		);
 	}
 	return { messageId, read: true };
 }
@@ -594,7 +624,13 @@ async function changeContact(
 			});
 		} catch (error) {
 			// Already on the shared line: return that assignment, so the line number is still known.
-			if (problemCode(error) !== 'ASSIGNMENT_EXISTS') throw asNodeError(ctx.getNode(), error, itemIndex);
+			// platforms checks the seat cap before duplicates, so on a full plan an existing contact
+			// is answered SHARED_LINE_CAP_EXCEEDED, not ASSIGNMENT_EXISTS; with no active assignment
+			// for the handle, that error stands.
+			const code = problemCode(error);
+			if (code !== 'ASSIGNMENT_EXISTS' && code !== 'SHARED_LINE_CAP_EXCEEDED') {
+				throw asNodeError(ctx.getNode(), error, itemIndex);
+			}
 			const existing = await activeAssignment(ctx, base, handle).catch(() => undefined);
 			if (!existing) throw asNodeError(ctx.getNode(), error, itemIndex);
 			assignment = existing;

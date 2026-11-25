@@ -80,6 +80,10 @@ export const PROBLEM_MESSAGES: Record<string, FriendlyError> = {
 		message: "This channel doesn't support this action.",
 		description: 'Choose a different operation, or use a channel that supports it.',
 	},
+	MESSAGE_NOT_READABLE: {
+		message: "This message can't be marked as read.",
+		description: 'Only messages your project received can be marked as read.',
+	},
 	UNSUPPORTED_CONTENT: {
 		message: "This channel can't send this kind of content.",
 		description: 'Send a different kind of content, for example plain text.',

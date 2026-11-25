@@ -47,6 +47,7 @@ const CASES: Array<[code: string, status: number, message: RegExp, description: 
 		/campaign/,
 	],
 	['OPERATION_UNAVAILABLE', 422, /^This channel doesn't support this action\.$/, /operation/],
+	['MESSAGE_NOT_READABLE', 409, /^This message can't be marked as read\.$/, /received/],
 	['UNSUPPORTED_CONTENT', 422, /^This channel can't send this kind of content\.$/, /content/],
 	['MESSAGE_TOO_LONG', 422, /too long/, /Shorten/],
 	['SPACE_NOT_SENDABLE', 409, /can't send messages to this conversation/, /conversation/],
