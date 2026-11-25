@@ -199,10 +199,22 @@ async function sendMessage(
 			: kind === 'file' || kind === 'voice'
 				? [ctx.getNodeParameter('binaryProperty', itemIndex) as string]
 				: [];
+	// Text Format applies to the text, to captions shown with the file (Telegram) and to a caption
+	// sent as its own message (iMessage). An SMS caption is the MMS text part, sent as plain text.
+	const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
 	await assertSendLimits(ctx, channel, {
 		itemIndex,
 		kind,
-		caption: kind === 'voice' ? caption : textCaption ? caption : inlineCaption,
+		// A Markdown caption shown with the file is limited by its visible text, which only the API
+		// can measure (MESSAGE_TOO_LONG), so its raw length isn't checked here.
+		caption:
+			kind === 'voice'
+				? caption
+				: textCaption
+					? caption
+					: format === 'markdown'
+						? ''
+						: inlineCaption,
 		binaryProperties,
 		sendAsFile,
 	});
@@ -259,9 +271,6 @@ async function sendMessage(
 			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', `attachment:${index}`),
 		});
 
-	// Text Format applies to the text, to captions shown with the file (Telegram) and to a caption
-	// sent as its own message (iMessage). An SMS caption is the MMS text part, which must be plain.
-	const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
 	let body: IDataObject;
 	if (kind === 'text') {
 		body = content.text(ctx.getNodeParameter('text', itemIndex) as string, format);

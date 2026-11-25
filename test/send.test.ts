@@ -261,6 +261,29 @@ describe('Captions on channels without captions', () => {
 			content: { metadata: { caption: { format: 'markdown', text: 'The **receipt**' } } },
 		});
 	});
+
+	it('leaves the length of a Markdown Telegram caption to the API, which counts visible text', async () => {
+		const caption = `[Track your order](https://example.com/${'x'.repeat(1100)})`;
+		const { ctx, calls } = executeContext(
+			{
+				...reply,
+				from: '',
+				contentKind: 'file',
+				binaryProperty: 'data',
+				caption,
+				options: { textFormat: 'markdown' },
+			},
+			[
+				{ id: SPACE, platform: 'telegram', participantIds: [LINE_USER] },
+				{ id: LINE_USER, kind: 'agent', handle: '987', details: { resourceId: 'res_bot' } },
+				{ id: 'pho_att_1' },
+				SENT,
+			],
+			{ binaries: { data: { mimeType: 'application/pdf', bytes: 10 } } },
+		);
+		await executeAction(ctx, ALL_CHANNELS);
+		expect(sends(calls)).toHaveLength(1);
+	});
 });
 
 describe('Channel parameter', () => {
