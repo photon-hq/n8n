@@ -376,6 +376,18 @@ describe('deleteDestination', () => {
 		expect(staticData).toEqual({ seenWebhookIds: ['a'] });
 	});
 
+	it('forgets, but never deletes, a destination stored for another URL (a copied workflow)', async () => {
+		// A database clone of production, running on localhost: static data holds production's
+		// destination, and n8n runs delete after the failed activation.
+		const { ctx, staticData } = makeCtx({
+			staticData: { destination: stored() },
+			url: 'http://localhost:5678/webhook/' + WEBHOOK_ID + '/webhook',
+		});
+		expect(await deleteDestination(ctx)).toBe(true);
+		expect(calls('DELETE')).toHaveLength(0);
+		expect(staticData.destination).toBeUndefined();
+	});
+
 	it.each([404, 410])('treats %i as already deleted', async (status) => {
 		const { ctx, staticData } = makeCtx({ staticData: { destination: stored() } });
 		request.mockRejectedValueOnce(httpError(status));

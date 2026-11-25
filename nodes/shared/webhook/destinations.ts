@@ -219,6 +219,8 @@ function pathFromWebhookSegment(path: string, webhookId: string): string | undef
  * API or a database clone, so a copy of this workflow on another instance, or a teammate's
  * tunnel running the same workflow JSON against the same Photon project, has a live destination
  * that matches everything but the tag. An untagged "n8n: " name never matches 3a or 3c.
+ * n8n derives the instance ID from the encryption key, so instances that share a key (a database
+ * clone, or setups that keep a sample key) count as the same instance here.
  *
  * Every branch compares the segment before the webhookId, which keeps n8n's test URL
  * (/webhook-test/<id>/...) and production URL (/webhook/<id>/...) apart, so "Listen for test
@@ -451,11 +453,19 @@ export async function createDestination(
 	return destination;
 }
 
-/** Deletes the stored destination (404/410 count as success) and clears static data. */
+/**
+ * Deletes the stored destination (404/410 count as success) and clears static data.
+ *
+ * Only a destination stored for this node's current webhook URL is deleted. Static data is copied
+ * with the workflow (export/import, the public API, a database clone with the same encryption
+ * key), and n8n also runs this hook after a failed activation, so a copy on another instance must
+ * not delete the original's live destination. A stored destination for another URL is forgotten,
+ * not deleted; the create-time cleanup (isStaleOwnDestination) removes it when that is safe.
+ */
 export async function deleteDestination(ctx: IHookFunctions): Promise<boolean> {
 	const staticData = ctx.getWorkflowStaticData('node');
 	const stored = getStoredDestination(staticData);
-	if (stored) {
+	if (stored && stored.url === ctx.getNodeWebhookUrl('default')) {
 		await deleteRemote(ctx, stored.projectId, stored.id);
 	}
 	delete staticData[STORED_DESTINATION_KEY];
