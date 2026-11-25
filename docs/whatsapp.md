@@ -63,7 +63,7 @@ The **Messaging (Photon)** node and trigger also offer WhatsApp Business as a ch
 
 WhatsApp only allows messages within 24 hours of the contact's last message. This is Meta's rule for every WhatsApp Business number.
 
-When you reply in a conversation (**Send To** = **This Conversation**), the node first looks up the contact's last message there. If it is older than 24 hours, the node stops with "WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was 30 hours ago." and nothing is sent. If the lookup fails or finds no message from the contact, the message is sent as usual.
+When you reply in a conversation (**Send To** = **This Conversation**), the node first looks up the contact's last message there. If it is older than 24 hours, the node stops with "WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was 30 hours ago." and nothing is sent. If the lookup fails or finds no message from the contact among the conversation's last 100 messages, the message is sent as usual.
 
 Sends to a **Contact** are not checked. Outside the window they succeed and return `status: sent`; Meta then refuses the message, and the trigger fires **Failed** with a `failureCode` such as `message_delivery_failed` and a `failureReason` that explains the window. To be told about these, select **Failed** in **Trigger On**.
 

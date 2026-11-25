@@ -119,6 +119,30 @@ describe('fileContentType', () => {
 		expect(fileContentType('')).toBe('application/octet-stream');
 		expect(fileContentType('nonsense')).toBe('application/octet-stream');
 	});
+
+	it('replaces common aliases with the standard name', () => {
+		expect(fileContentType('image/jpg')).toBe('image/jpeg');
+		expect(fileContentType('image/pjpeg')).toBe('image/jpeg');
+		expect(fileContentType('image/x-ms-bmp')).toBe('image/bmp');
+		expect(fileContentType('audio/wave')).toBe('audio/wav');
+		expect(fileContentType('audio/x-wav')).toBe('audio/wav');
+		expect(fileContentType('audio/vnd.wave')).toBe('audio/wav');
+		expect(fileContentType('Audio/MP3')).toBe('audio/mpeg');
+		expect(fileContentType('audio/x-mp3')).toBe('audio/mpeg');
+		expect(fileContentType('text/x-vcard; charset=utf-8')).toBe('text/vcard');
+		// iMessage voice notes accept it as is.
+		expect(fileContentType('audio/x-m4a')).toBe('audio/x-m4a');
+	});
+
+	it('looks up a missing or generic type from the file name', () => {
+		expect(fileContentType('application/octet-stream', 'photo.JPG')).toBe('image/jpeg');
+		expect(fileContentType(undefined, 'card.vcf')).toBe('text/vcard');
+		expect(fileContentType('', 'take.wav')).toBe('audio/wav');
+		expect(fileContentType('application/octet-stream', 'archive.unknown')).toBe('application/octet-stream');
+		expect(fileContentType('application/octet-stream', 'README')).toBe('application/octet-stream');
+		// A specific type wins over the extension.
+		expect(fileContentType('image/png', 'photo.jpg')).toBe('image/png');
+	});
 });
 
 describe('uploadBinary', () => {
@@ -166,6 +190,17 @@ describe('uploadBinary', () => {
 		});
 		expect(file.headers).toEqual([['Content-Type', 'text/plain']]);
 		expect(file.body).toEqual(bytes);
+	});
+
+	it('uploads under the normalized type', async () => {
+		const { ctx } = makeCtx({ mimeType: 'application/octet-stream', fileName: 'photo.jpg' }, Buffer.from([1]));
+		request.mockResolvedValue({ id: 'pho_att_x', sizeBytes: 1 });
+		const result = await uploadBinary(ctx, args);
+		const [, options] = request.mock.calls[0];
+		const [meta, file] = parseMultipart(options.rawBody!, options.headers!['Content-Type']);
+		expect(JSON.parse(meta.body.toString('utf8'))).toMatchObject({ contentType: 'image/jpeg' });
+		expect(file.headers).toEqual([['Content-Type', 'image/jpeg']]);
+		expect(result.contentType).toBe('image/jpeg');
 	});
 
 	it('leaves out a filename the API would reject', async () => {

@@ -199,10 +199,9 @@ describe('WhatsApp Business behaviour', () => {
 		expect(calls[3].qs).toEqual({
 			spaceId: 'pho_spc_1',
 			perspectiveUserId: 'pho_usr_line',
-			direction: 'received',
 			orderBy: 'created_at',
 			order: 'desc',
-			pageSize: 20,
+			pageSize: 100,
 		});
 	});
 

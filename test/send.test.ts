@@ -161,6 +161,52 @@ describe('Captions on channels without captions', () => {
 		expect(out.json).toMatchObject({ messageId: SENT.id, captionMessageId: 'pho_msg_caption' });
 	});
 
+	it('refuses an iMessage caption over 10,000 characters before sending the file', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: 'a'.repeat(10_001) },
+			[...conversation],
+			{ binaries: { data: { mimeType: 'image/png', bytes: 10, fileName: 'r.png' } } },
+		);
+		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
+			'The caption is 10001 characters long. iMessage allows up to 10000.',
+		);
+		expect(writes(calls)).toHaveLength(0);
+	});
+
+	it('sends an SMS caption as the MMS text, in the same message as the file', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: 'Your receipt' },
+			[{ ...conversation[0], platform: 'sms' }, conversation[1], conversation[2], { id: 'pho_att_1' }, SENT],
+			{ binaries: { data: { mimeType: 'image/png', bytes: 10, fileName: 'r.png' } } },
+		);
+		const [[out]] = await executeAction(ctx, ALL_CHANNELS);
+		expect(sends(calls)).toHaveLength(1);
+		expect(sends(calls)[0].body).toEqual({
+			spaceId: SPACE,
+			senderId: LINE_USER,
+			content: {
+				type: 'group',
+				parts: [
+					{ type: 'text', format: 'plain', text: 'Your receipt' },
+					{ type: 'attachment', attachmentId: 'pho_att_1' },
+				],
+			},
+		});
+		expect(out.json.captionMessageId).toBeUndefined();
+	});
+
+	it('refuses an SMS caption over 1,600 characters before uploading', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: 'a'.repeat(1601) },
+			[{ ...conversation[0], platform: 'sms' }, conversation[1], conversation[2]],
+			{ binaries: { data: { mimeType: 'image/png', bytes: 10, fileName: 'r.png' } } },
+		);
+		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
+			'The caption is 1601 characters long. SMS allows up to 1600.',
+		);
+		expect(writes(calls)).toHaveLength(0);
+	});
+
 	it('keeps the caption on the file where the channel has captions', async () => {
 		const { ctx, calls } = executeContext(
 			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: 'Look' },
@@ -178,6 +224,30 @@ describe('Captions on channels without captions', () => {
 			content: { metadata: { caption: { format: 'plain', text: 'Look' } } },
 		});
 		expect(out.json.captionMessageId).toBeUndefined();
+	});
+});
+
+describe('Channel parameter', () => {
+	it('refuses an unknown channel on a new conversation before any request', async () => {
+		const { ctx, calls } = executeContext(
+			{ operation: 'send', sendTo: 'contact', channel: 'WhatsApp', from: 'res_line', to: TO, contentKind: 'text', text: 'Hi', options: {} },
+			[],
+		);
+		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
+			'Channel must be one of imessage, whatsapp_business, sms, telegram (got "WhatsApp").',
+		);
+		expect(calls).toHaveLength(0);
+	});
+
+	it('refuses a missing channel on Get Many instead of listing every channel', async () => {
+		const { ctx, calls } = executeContext(
+			{ operation: 'getAll', returnAll: true, channel: undefined, filters: {} },
+			[],
+		);
+		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
+			'Channel must be one of imessage, whatsapp_business, sms, telegram (got nothing).',
+		);
+		expect(calls).toHaveLength(0);
 	});
 });
 
@@ -289,6 +359,29 @@ describe('SMS media size', () => {
 		});
 		await expect(executeAction(ctx, [SMS])).rejects.toThrow(
 			'The file in "data" is 3 MB. SMS sends up to 600 KB of media per message.',
+		);
+		expect(calls).toHaveLength(0);
+	});
+
+	it.each([
+		['text/x-vcard', 'card.vcf'],
+		['audio/wave', 'take.wav'],
+		['image/jpg', 'photo.jpg'],
+		['audio/mp3', 'song.mp3'],
+		['application/octet-stream', 'photo.jpg'],
+	])('accepts %s (%s) under its standard name', async (mimeType, fileName) => {
+		const { ctx } = executeContext(file, [new Error('stop after the checks')], {
+			binaries: { data: { mimeType, fileName, bytes: 1000 } },
+		});
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow('stop after the checks');
+	});
+
+	it('still refuses an octet-stream file of an unknown kind', async () => {
+		const { ctx, calls } = executeContext(file, [], {
+			binaries: { data: { mimeType: 'application/octet-stream', fileName: 'data.bin', bytes: 1000 } },
+		});
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow(
+			"SMS can't send application/octet-stream files",
 		);
 		expect(calls).toHaveLength(0);
 	});

@@ -54,6 +54,15 @@ export async function assertSendLimits(
 			'Shorten the caption, or send the rest as a separate text message.',
 		);
 	}
+	if (caption && limits.maxCaptionCodePoints !== undefined) {
+		const length = Array.from(caption).length;
+		if (length > limits.maxCaptionCodePoints) {
+			throw fail(
+				`The caption is ${length} characters long. ${channel.displayName} allows up to ${limits.maxCaptionCodePoints}.`,
+				'Shorten the caption, or send the rest as a separate text message.',
+			);
+		}
+	}
 	if (kind === 'album') {
 		const { min, max } = limits.albumSize ?? DEFAULT_ALBUM_SIZE;
 		const count = args.binaryProperties.length;
@@ -75,7 +84,7 @@ export async function assertSendLimits(
 	let total = 0;
 	for (const binaryProperty of args.binaryProperties) {
 		const binary = ctx.helpers.assertBinaryData(itemIndex, binaryProperty);
-		const mimeType = fileContentType(binary.mimeType);
+		const mimeType = fileContentType(binary.mimeType, binary.fileName);
 		if (kind === 'voice' && limits.voiceMimeTypes && !limits.voiceMimeTypes.includes(mimeType)) {
 			throw fail(
 				`The voice note in "${binaryProperty}" is ${mimeType}. ${channel.displayName} voice notes must be ${limits.voiceFormats ?? limits.voiceMimeTypes.join(', ')} (${limits.voiceMimeTypes.join(', ')}).`,
