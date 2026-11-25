@@ -297,7 +297,7 @@ async function storeLineHandles(ctx: IHookFunctions, projectId: string): Promise
 			});
 		} catch (error) {
 			// Other failures (sign-in, network) already explain themselves.
-			if ((error as { httpCode?: unknown }).httpCode !== '404') throw error;
+			if ((error as { httpCode?: unknown }).httpCode !== '404') throw asNodeError(ctx.getNode(), error);
 			throw new NodeOperationError(
 				ctx.getNode(),
 				`The line "${resourceId}" in Only These Lines was not found in this project.`,

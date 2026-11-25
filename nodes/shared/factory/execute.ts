@@ -492,7 +492,7 @@ async function markRead(ctx: IExecuteFunctions, projectId: string, itemIndex: nu
 				},
 			);
 		}
-		throw error;
+		throw asNodeError(ctx.getNode(), error, itemIndex);
 	}
 	return { messageId, read: true };
 }
@@ -594,9 +594,9 @@ async function changeContact(
 			});
 		} catch (error) {
 			// Already on the shared line: return that assignment, so the line number is still known.
-			if (problemCode(error) !== 'ASSIGNMENT_EXISTS') throw error;
+			if (problemCode(error) !== 'ASSIGNMENT_EXISTS') throw asNodeError(ctx.getNode(), error, itemIndex);
 			const existing = await activeAssignment(ctx, base, handle).catch(() => undefined);
-			if (!existing) throw error;
+			if (!existing) throw asNodeError(ctx.getNode(), error, itemIndex);
 			assignment = existing;
 			alreadyAdded = true;
 		}
