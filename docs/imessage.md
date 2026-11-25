@@ -135,7 +135,9 @@ Put an **AI Agent** between the trigger and the reply:
    - **Conversation ID**: `{{ $('iMessage Trigger').item.json.conversationId }}`. The AI Agent output has no `conversationId`, so point at the trigger.
    - **Message**: `{{ $json.output }}`.
 
-The trigger skips messages your own lines send, so the agent's reply never starts the workflow again. See **Ignore Messages Sent by This Project** under [Trigger options](#options).
+Keep **Trigger On** at **New Message** only. **Delivered** and **Failed** run for the agent's replies too, so with them selected each reply starts the workflow again. If you need them, add an **If** node on `{{ $json.event }}` before the agent.
+
+**Ignore Messages Sent by This Project** (on by default) skips **New Message** events whose sender is one of your project's dedicated lines, for example when two of your dedicated lines are in the same group. It does not cover messages sent from a shared line, and it does not apply to **Delivered** or **Failed**. See [Trigger options](#options).
 
 To answer on several channels with one agent, see [Messaging (Photon)](messaging-photon.md).
 
@@ -288,15 +290,15 @@ When you activate the workflow, or click **Listen for test event**, the trigger 
 | Field | Description |
 | --- | --- |
 | **Project Name or ID** | The project to listen to. |
-| **Trigger On** | **New Message** (someone sent a message to one of your lines), **Delivered** (a message you sent was delivered), **Failed** (a message you sent could not be delivered). Pick one or more. Default: **New Message**. |
+| **Trigger On** | **New Message** (someone sent a message to one of your lines), **Delivered** (a message you sent was delivered), **Failed** (a message you sent could not be delivered). Pick one or more. Default: **New Message**. A workflow that replies to messages should trigger on **New Message** only, or check `event` before replying: **Delivered** and **Failed** also run for its own replies. The node shows a notice when **New Message** is chosen together with **Delivered** or **Failed**. |
 
 ### Options
 
 | Option | Default | Description |
 | --- | --- | --- |
-| **Ignore Messages Sent by This Project** | On | Skips messages your own lines sent, so an auto-reply can never trigger itself. |
+| **Ignore Messages Sent by This Project** | On | Skips **New Message** events for messages sent by your project's dedicated lines. It does not skip messages sent from a shared line (Photon can't tell your shared line from another project's), and it never skips **Delivered** or **Failed** events. |
 | **Include Raw Event** | Off | Adds the full Photon event under `raw`. |
-| **Only These Lines** | Every line | Only trigger for messages to or from these lines. Lists dedicated lines only. With only the shared line, leave it empty. |
+| **Only These Lines** | Every line | Only trigger for messages to or from these lines. Lists dedicated lines only. With only the shared line, leave it empty. The lines are looked up when the workflow is activated. If one can't be found, or has no phone number yet, activation fails with an error that names it. |
 
 Changing **Project** or **Trigger On** re-registers the webhook the next time the workflow is activated.
 
@@ -328,9 +330,9 @@ A new message:
 | `messageId` | The message. |
 | `from` | New message: the person who sent it. Delivered or failed: your line. |
 | `to` | New message: your line. Delivered or failed: the person you sent to. |
-| `text` | The text, or `null` when the message has none. Several text parts are joined with new lines. |
+| `text` | The text, or `null` when the message has none. Several text parts are joined with new lines. A file or album without text gives the captions of its files instead, joined with new lines. |
 | `attachments` | Files and voice notes: `attachmentId`, `type` (`attachment` or `voice`), `contentType`, `filename`, `sizeBytes`. The last three can be `null`. |
-| `isGroup` | `true` in a group conversation. |
+| `isGroup` | `true` in any conversation that is not a one-to-one chat, such as a group. |
 | `receivedAt` | When it happened: received, delivered or failed. |
 | `status` | `received`, `delivered` or `failed`. |
 | `replyToMessageId` | Only when the message is a reply to another message. |

@@ -43,15 +43,26 @@ The trigger outputs one item per message:
 | `messageId` | The message. Use it to reply to, edit or delete a message |
 | `from` | The sender's Telegram user ID (your bot's ID for delivered and failed events) |
 | `to` | Your bot's Telegram user ID for received messages |
-| `text` | The text, or the caption of a photo |
+| `text` | The text, or the caption of a photo, file or album |
 | `attachments` | Photos, files and voice notes, by attachment ID |
-| `isGroup` | `true` when the message came from a group |
+| `isGroup` | `true` when the message came from a group or a group topic, where the bot can't reply |
 | `receivedAt` | When the message was received, delivered or failed |
 | `failureCode`, `failureReason` | Why a message failed (Failed events only) |
 | `replyToMessageId` | The message this one replies to, if any |
 
 The trigger also runs for messages in groups your bot is in. Your bot can only reply in private
-chats, so check `isGroup` before replying.
+chats, so check `isGroup` before replying: add an **If** node that continues only when
+`{{ $json.isGroup }}` is false.
+
+Telegram bots start with privacy mode on. In a group, a bot in privacy mode only receives some
+messages, such as commands and replies to its own messages, so the trigger does not run for every
+group message. To receive all group messages, turn privacy mode off in BotFather (`/setprivacy`,
+then remove the bot from the group and add it again), or make the bot a group admin.
+
+If a workflow replies to messages, keep **Trigger On** at **New Message** only. **Delivered** and
+**Failed** also run for the bot's own replies, so each reply would start the workflow again.
+**Ignore Messages Sent by This Project** only skips **New Message** events sent by your project's
+bots.
 
 ### 3. Reply
 

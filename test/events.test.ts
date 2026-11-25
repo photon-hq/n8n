@@ -218,6 +218,78 @@ describe('flattenEvent', () => {
 		]);
 	});
 
+	it.each([
+		['direct', false],
+		['group', true],
+		['thread', true],
+		['some_future_kind', true],
+	])('sets isGroup for a %s space to %s', (kind, isGroup) => {
+		expect(flattenEvent(received('telegram', TEXT, kind)).isGroup).toBe(isGroup);
+	});
+
+	it('sets isGroup to false when the space kind is missing', () => {
+		const event = received('imessage', TEXT);
+		delete (event.data.object.space as IDataObject).kind;
+		expect(flattenEvent(event).isGroup).toBe(false);
+	});
+
+	it('uses the caption of a received photo as text', () => {
+		const out = flattenEvent(
+			received('telegram', {
+				attachmentId: 'pho_att_00000000000000000000000001',
+				metadata: { caption: { format: 'plain', text: 'Our new office' } },
+				type: 'attachment',
+			}),
+		);
+		expect(out.text).toBe('Our new office');
+		expect(out.attachments).toHaveLength(1);
+	});
+
+	it('joins the non-empty captions of an album', () => {
+		const out = flattenEvent(
+			received('telegram', {
+				type: 'group',
+				parts: [
+					{
+						attachmentId: 'pho_att_00000000000000000000000001',
+						metadata: { caption: { format: 'plain', text: 'Front' } },
+						type: 'attachment',
+					},
+					{ attachmentId: 'pho_att_00000000000000000000000002', type: 'attachment' },
+					{
+						attachmentId: 'pho_att_00000000000000000000000003',
+						metadata: { caption: { format: 'plain', text: '' } },
+						type: 'attachment',
+					},
+					{
+						attachmentId: 'pho_att_00000000000000000000000004',
+						metadata: { caption: { format: 'markdown', text: 'Back' } },
+						type: 'attachment',
+					},
+				],
+			}),
+		);
+		expect(out.text).toBe('Front\nBack');
+		expect(out.attachments).toHaveLength(4);
+	});
+
+	it('prefers text parts over captions', () => {
+		const out = flattenEvent(
+			received('telegram', {
+				type: 'group',
+				parts: [
+					{ format: 'plain', text: 'Look', type: 'text' },
+					{
+						attachmentId: 'pho_att_00000000000000000000000001',
+						metadata: { caption: { format: 'plain', text: 'Ignored' } },
+						type: 'attachment',
+					},
+				],
+			}),
+		);
+		expect(out.text).toBe('Look');
+	});
+
 	it('includes replyToMessageId and the raw event when asked', () => {
 		const event = received('sms', TEXT);
 		event.data.object.parentMessageId = 'pho_msg_00000000000000000000000009';
@@ -252,6 +324,8 @@ describe('flattenEvent', () => {
 		expect(out.failureCode).toBe('recipient_unreachable');
 		expect(out.failureReason).toMatch(/24-hour/);
 		expect(out.failureReason).toMatch(/message you again/);
+		// The code also means the number is not on WhatsApp, so the window is not the only cause.
+		expect(out.failureReason).toMatch(/not on WhatsApp/);
 	});
 
 	it.each(['sender_not_authorized', 'recipient_unreachable'])(
@@ -317,6 +391,18 @@ describe('isOwnMessage', () => {
 		const event = received('imessage', TEXT);
 		const object = event.data.object as Record<string, unknown>;
 		object.sentBy = { id: 'pho_usr_x', handle: '+18885550100', kind: 'agent', details: { managedBy: 'pair_1' } };
+		expect(isOwnMessage(event)).toBe(false);
+	});
+
+	it("is false for another project's line even when it also carries a resourceId", () => {
+		const event = outbound('imessage', 'message.delivered');
+		const object = event.data.object as Record<string, unknown>;
+		object.sentBy = {
+			id: 'pho_usr_x',
+			handle: '+18885550100',
+			kind: 'agent',
+			details: { managedBy: 'pair_1', resourceId: 'pho_res_00000000000000000000000009' },
+		};
 		expect(isOwnMessage(event)).toBe(false);
 	});
 

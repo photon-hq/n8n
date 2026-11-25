@@ -44,6 +44,11 @@ export interface ChannelDefinition {
 	assignmentsSegment?: 'imessage' | 'whatsapp';
 	/** Notice shown at the top of the trigger. */
 	triggerNotice?: string;
+	/**
+	 * Notice shown on the Messaging (Photon) trigger while this channel can trigger it (Channels is
+	 * empty or includes it).
+	 */
+	messagingTriggerNotice?: string;
 	/** Notice shown on Send message. */
 	sendNotice?: string;
 	/** Whether Send message takes "Reply to Message ID" (`parentMessageId`). Defaults to true. */
@@ -180,7 +185,9 @@ export const TELEGRAM: ChannelDefinition = {
 		url: DASHBOARD,
 	},
 	triggerNotice:
-		'This trigger also runs for messages in groups your bot is in. The bot can only reply in private chats, so check "isGroup" before replying.',
+		'This trigger also runs for messages in groups your bot is in, but the bot can only reply in private chats, so check "isGroup" before replying. With Telegram\'s default privacy mode, a bot in a group only receives some messages, such as commands and replies to its own messages.',
+	messagingTriggerNotice:
+		'Telegram bots can only reply in private chats, but this trigger also runs for messages in groups a bot is in. Before replying, skip Telegram messages where "isGroup" is true, for example with an If node.',
 	sendNotice: 'Telegram bots can only message people who have started a chat with the bot.',
 	startsConversations: false,
 	replyOnlyMessage: 'Telegram bots can only reply in chats people started with the bot.',
