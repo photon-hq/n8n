@@ -64,12 +64,19 @@ const TELEGRAM_START_CHAT =
 const WHATSAPP_WINDOW =
 	"WhatsApp did not deliver the message. Most often Meta's 24-hour window has closed: WhatsApp only allows messages within 24 hours of the contact's last message. Wait for the contact to message you again, then reply.";
 
+/**
+ * `recipient_unreachable` on WhatsApp has two common causes, and the event doesn't say which:
+ * the number is not on WhatsApp, or the 24-hour window has closed.
+ */
+const WHATSAPP_UNREACHABLE =
+	"WhatsApp could not reach this person. Either the number is not on WhatsApp, or Meta's 24-hour window has closed: WhatsApp only allows messages within 24 hours of the contact's last message. Check the number. If it is on WhatsApp, wait for the contact to message you again, then reply.";
+
 /** Platform-specific overrides, keyed by platform then failure code. */
 const PLATFORM_FAILURE_REASONS: Record<string, Record<string, string>> = {
 	whatsapp_business: {
 		message_delivery_failed: WHATSAPP_WINDOW,
 		message_rejected: WHATSAPP_WINDOW,
-		recipient_unreachable: WHATSAPP_WINDOW,
+		recipient_unreachable: WHATSAPP_UNREACHABLE,
 	},
 	telegram: {
 		sender_not_authorized: TELEGRAM_START_CHAT,
@@ -135,6 +142,19 @@ function attachmentOf(part: Obj): IDataObject | undefined {
 	};
 }
 
+/** Text of `text` / `text.update` parts, else the captions of the attachment parts. */
+function messageTexts(parts: Obj[]): string[] {
+	const texts = parts
+		.filter((part) => part.type === 'text' || part.type === 'text.update')
+		.map((part) => asString(part.text))
+		.filter((text): text is string => text !== undefined);
+	if (texts.length) return texts;
+	return parts
+		.filter((part) => part.type === 'attachment')
+		.map((part) => asString(asObject(asObject(part.metadata)?.caption)?.text))
+		.filter((text): text is string => text !== undefined);
+}
+
 /**
  * The time the event's fact happened: receivedAt for inbound messages, otherwise the
  * timestamp matching the Message status (deliveredAt, failedAt, ...), else the event time.
@@ -162,8 +182,12 @@ function eventTime(message: Obj, event: PhotonEvent): string | undefined {
  *   (the recipient). The API only sets receivedBy on received Messages and addressedTo on the
  *   others. Space snapshots list participant IDs only, never handles, so they cannot fill `to`.
  * - text: `text` / `text.update` content, or those parts of a `group` joined with newlines.
+ *   Without a text part, the non-empty `metadata.caption.text` of the attachment parts, joined
+ *   with newlines (a captioned photo or album). simplifyMessage applies the same rule.
  * - attachments: `attachment` / `voice` content, or all such parts of a `group`.
- * - isGroup: Message.space.kind === 'group' (kinds seen: direct, group, thread).
+ * - isGroup: true for every space kind except `direct`, so it answers "is this more than a
+ *   one-to-one chat?". Kinds seen: direct, group (Telegram groups and forum topics too), thread
+ *   (email).
  */
 export function flattenEvent(
 	event: PhotonEvent,
@@ -181,10 +205,7 @@ export function flattenEvent(
 	const to = asString(counterpart?.handle) ?? asString((receivedBy ?? addressedTo)?.handle);
 
 	const parts = contentParts(asObject(message.content));
-	const texts = parts
-		.filter((part) => part.type === 'text' || part.type === 'text.update')
-		.map((part) => asString(part.text))
-		.filter((text): text is string => text !== undefined);
+	const texts = messageTexts(parts);
 	const attachments = parts
 		.map(attachmentOf)
 		.filter((attachment): attachment is IDataObject => attachment !== undefined);
@@ -200,7 +221,7 @@ export function flattenEvent(
 		to: to ?? null,
 		text: texts.length ? texts.join('\n') : null,
 		attachments,
-		isGroup: spaceKind === 'group',
+		isGroup: spaceKind !== undefined && spaceKind !== 'direct',
 		receivedAt: eventTime(message, event) ?? null,
 		status: status ?? null,
 	};
@@ -222,14 +243,21 @@ export function flattenEvent(
 
 /**
  * True when the Message was sent by one of this project's dedicated lines, for the trigger's
- * "ignore messages sent by this project" option. The API marks this project's dedicated lines with
- * details.resourceId; other projects' lines (details.managedBy) and shared lines (details.type
- * "shared", which can't be attributed to a project) are agents too, but don't count.
+ * "ignore messages sent by this project" option. Same rules as resolveSender and agentOfSpace in
+ * recipients.ts:
+ * - another project's line carries details.managedBy and never counts, even if it also carries a
+ *   resourceId;
+ * - this project's dedicated lines carry details.resourceId and count;
+ * - shared lines (details.type "shared") carry neither and can't be attributed to a project, so
+ *   they don't count. A message this project's shared line sent is therefore not skipped.
  */
 export function isOwnMessage(event: PhotonEvent): boolean {
 	const sentBy = asObject(asObject(event.data?.object)?.sentBy);
 	if (sentBy?.kind !== 'agent') return false;
-	const resourceId = asObject(sentBy.details)?.resourceId;
+	const details = asObject(sentBy.details);
+	const managedBy = details?.managedBy;
+	if (managedBy !== undefined && managedBy !== null && managedBy !== '') return false;
+	const resourceId = details?.resourceId;
 	return typeof resourceId === 'string' && resourceId !== '';
 }
 
