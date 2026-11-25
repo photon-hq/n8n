@@ -188,7 +188,11 @@ export async function handleWebhook(
 	const stored = getStoredDestination(staticData);
 
 	if (!stored?.signingSecret) {
-		res.status(410).json({ error: 'This trigger is not active.' });
+		// Usually a delivery that arrives while n8n is still saving a new destination (static data is
+		// saved after every trigger in the workflow is set up). Never 410: Photon disables a
+		// destination that answers 410. 503 makes it retry; a real orphan is answered 404 by n8n.
+		res.setHeader('Retry-After', '5');
+		res.status(503).json({ error: 'This trigger is starting. Try again shortly.' });
 		return { noWebhookResponse: true };
 	}
 

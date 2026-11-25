@@ -81,7 +81,7 @@ function delivery(opts: DeliveryOptions = {}) {
 		options: opts.options ?? {},
 	};
 	const ctx = {
-		getResponseObject: () => ({ status }),
+		getResponseObject: () => ({ status, setHeader: vi.fn() }),
 		getRequestObject: () => ({ rawBody: body }),
 		getWorkflowStaticData: () => staticData,
 		getHeaderData: () => ({
@@ -129,10 +129,11 @@ describe('handleWebhook', () => {
 		expect(json).toHaveBeenCalledWith({ error: 'webhook-id does not match the event.' });
 	});
 
-	it('returns 410 when the trigger has no stored destination', async () => {
+	it('asks Photon to retry (503, never 410) while no destination is stored yet', async () => {
 		const { ctx, status } = delivery({ staticData: {} });
 		await handleWebhook(ctx, [IMESSAGE]);
-		expect(status).toHaveBeenCalledWith(410);
+		expect(status).toHaveBeenCalledWith(503);
+		expect(status).not.toHaveBeenCalledWith(410);
 	});
 
 	it('skips a delivery it has already seen', async () => {
