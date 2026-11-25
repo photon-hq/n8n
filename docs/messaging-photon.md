@@ -126,7 +126,7 @@ The node has three operations: **Message** > **Send**, **Get** and **Get Many**.
 | **Options** > **Idempotency Key** | Optional | See [Retries and idempotency](imessage.md#retries-and-idempotency). |
 | **Options** > **Reply to Message ID** | Not for SMS **Contact** or **Group** | Shows the message as a reply to an earlier one. SMS can't reply to a message, so a reply in an SMS conversation stops with an error. |
 | **Options** > **Send as File (Telegram)** | **This Conversation** | Sends photos and videos as files, without compression. Needed for photos over 10 MB. |
-| **Options** > **Text Format** | Optional | **Plain Text** or **Markdown**. |
+| **Options** > **Text Format** | Optional | **Plain Text** or **Markdown**. Applies to the text and to a caption, except on SMS, where captions are plain text. |
 
 When **Channel** is an expression that the editor can't work out yet (for example `{{ $json.channel }}` before the previous node has run), **Send To**, **Content** and **Options** offer every channel's choices, and the node checks them when it runs.
 

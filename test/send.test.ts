@@ -237,6 +237,30 @@ describe('Captions on channels without captions', () => {
 		});
 		expect(out.json.captionMessageId).toBeUndefined();
 	});
+
+	it('applies Text Format to a Telegram caption', async () => {
+		const { ctx, calls } = executeContext(
+			{
+				...reply,
+				from: '',
+				contentKind: 'file',
+				binaryProperty: 'data',
+				caption: 'The **receipt**',
+				options: { textFormat: 'markdown' },
+			},
+			[
+				{ id: SPACE, platform: 'telegram', participantIds: [LINE_USER] },
+				{ id: LINE_USER, kind: 'agent', handle: '987', details: { resourceId: 'res_bot' } },
+				{ id: 'pho_att_1' },
+				SENT,
+			],
+			{ binaries: { data: { mimeType: 'application/pdf', bytes: 10 } } },
+		);
+		await executeAction(ctx, ALL_CHANNELS);
+		expect(sends(calls)[0].body).toMatchObject({
+			content: { metadata: { caption: { format: 'markdown', text: 'The **receipt**' } } },
+		});
+	});
 });
 
 describe('Channel parameter', () => {

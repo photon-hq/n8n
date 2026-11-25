@@ -259,13 +259,15 @@ async function sendMessage(
 			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', `attachment:${index}`),
 		});
 
+	// Text Format applies to the text, to captions shown with the file (Telegram) and to a caption
+	// sent as its own message (iMessage). An SMS caption is the MMS text part, which must be plain.
+	const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
 	let body: IDataObject;
 	if (kind === 'text') {
-		const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
 		body = content.text(ctx.getNodeParameter('text', itemIndex) as string, format);
 	} else if (kind === 'file') {
 		const file = await upload(binaryProperties[0], 0);
-		const attachment = content.attachment(file.attachmentId, inlineCaption || undefined);
+		const attachment = content.attachment(file.attachmentId, inlineCaption || undefined, format);
 		body = captionPart ? content.group([content.text(caption), attachment]) : attachment;
 	} else if (kind === 'voice') {
 		const file = await upload(binaryProperties[0], 0);
@@ -274,7 +276,13 @@ async function sendMessage(
 		const parts: IDataObject[] = [];
 		for (const [index, name] of binaryProperties.entries()) {
 			const file = await upload(name, index);
-			parts.push(content.attachment(file.attachmentId, index === 0 ? inlineCaption || undefined : undefined));
+			parts.push(
+				content.attachment(
+					file.attachmentId,
+					index === 0 ? inlineCaption || undefined : undefined,
+					format,
+				),
+			);
 		}
 		body = content.group(captionPart ? [content.text(caption), ...parts] : parts);
 	}
@@ -308,7 +316,7 @@ async function sendMessage(
 		const captionSent = await photonRequest<PhotonMessage>(ctx, {
 			method: 'POST',
 			path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
-			body: buildSendBody({ spaceId, senderId, content: content.text(caption) }),
+			body: buildSendBody({ spaceId, senderId, content: content.text(caption, format) }),
 			platform: channel.platform,
 			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', 'caption'),
 		});

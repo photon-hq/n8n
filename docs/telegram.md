@@ -105,7 +105,7 @@ Options:
 | Idempotency Key | Sends with the same key are only delivered once. By default the node builds one, so "Retry on Fail" never sends twice. |
 | Reply to Message ID | Show the message as a reply to an earlier message in the same chat. |
 | Send as File (Telegram) | Send photos, videos and other media as file cards, uncompressed. Needed for photos over 10 MB. |
-| Text Format | **Plain Text** or **Markdown**. |
+| Text Format | **Plain Text** or **Markdown**. Applies to the text and to a caption. |
 
 Without **Send as File**, Telegram shows each file in its native form: a JPEG or PNG as a photo,
 a GIF as an animation, a video inline, MP3 and M4A in the music player, and anything else as a
