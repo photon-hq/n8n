@@ -2,6 +2,7 @@ import type { IDataObject } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
 import type { PhotonEvent } from '../nodes/shared/types';
 import {
+	contentText,
 	EVENT_TYPES,
 	FAILURE_REASONS,
 	flattenEvent,
@@ -130,6 +131,7 @@ describe('flattenEvent', () => {
 				isGroup: false,
 				receivedAt: '2026-07-01T12:00:00.000Z',
 				status: 'received',
+				isEdit: false,
 			});
 		},
 	);
@@ -288,6 +290,97 @@ describe('flattenEvent', () => {
 			}),
 		);
 		expect(out.text).toBe('Look');
+	});
+
+	it('applies one text rule: whitespace-only texts and captions are skipped, voice captions count', () => {
+		const photo = (text: string) => ({
+			attachmentId: 'pho_att_00000000000000000000000001',
+			metadata: { caption: { format: 'plain', text } },
+			type: 'attachment',
+		});
+		expect(contentText({ type: 'group', parts: [{ type: 'text', format: 'plain', text: '  ' }, photo('Cap')] })).toBe(
+			'Cap',
+		);
+		expect(contentText(photo('   '))).toBeUndefined();
+		expect(
+			contentText({
+				attachmentId: 'pho_att_00000000000000000000000001',
+				metadata: { caption: { format: 'plain', text: 'Listen' } },
+				type: 'voice',
+			}),
+		).toBe('Listen');
+		expect(contentText(undefined)).toBeUndefined();
+	});
+
+	describe('edits (message.update)', () => {
+		const EDITED = 'pho_msg_00000000000000000000000009';
+		function edit(
+			inner: IDataObject,
+			type: 'message.received' | 'message.delivered' = 'message.received',
+		): PhotonEvent {
+			const event = type === 'message.received' ? received('telegram', {}) : outbound('telegram', type);
+			event.data.object.content = { type: 'message.update', content: inner };
+			event.data.object.parentMessageId = EDITED;
+			return event;
+		}
+
+		it('gives the new text of an edited text message, marked as an edit', () => {
+			const out = flattenEvent(edit({ type: 'text', format: 'plain', text: 'See you at 7, not 6' }));
+			expect(out).toMatchObject({
+				event: 'message.received',
+				text: 'See you at 7, not 6',
+				attachments: [],
+				isEdit: true,
+				editedMessageId: EDITED,
+			});
+			expect(out).not.toHaveProperty('replyToMessageId');
+		});
+
+		it('gives the new caption and the file of an edited caption', () => {
+			const out = flattenEvent(
+				edit({
+					type: 'attachment',
+					attachmentId: 'pho_att_00000000000000000000000001',
+					metadata: { caption: { format: 'plain', text: 'New caption' } },
+				}),
+			);
+			expect(out.text).toBe('New caption');
+			expect(out.attachments).toEqual([
+				expect.objectContaining({ attachmentId: 'pho_att_00000000000000000000000001', type: 'attachment' }),
+			]);
+			expect(out.isEdit).toBe(true);
+		});
+
+		it('gives null text for a cleared caption', () => {
+			const out = flattenEvent(
+				edit({ type: 'attachment', attachmentId: 'pho_att_00000000000000000000000001' }),
+			);
+			expect(out).toMatchObject({ text: null, isEdit: true, editedMessageId: EDITED });
+		});
+
+		it('unwraps an edited group', () => {
+			const out = flattenEvent(
+				edit({
+					type: 'group',
+					parts: [
+						{
+							type: 'attachment',
+							attachmentId: 'pho_att_00000000000000000000000001',
+							metadata: { caption: { format: 'plain', text: 'Live photo' } },
+						},
+						{ type: 'attachment', attachmentId: 'pho_att_00000000000000000000000002' },
+					],
+				}),
+			);
+			expect(out.text).toBe('Live photo');
+			expect(out.attachments).toHaveLength(2);
+		});
+
+		it("marks the bot's own edit on a Delivered event", () => {
+			const out = flattenEvent(edit({ type: 'text', format: 'plain', text: 'Fixed' }, 'message.delivered'));
+			expect(out).toMatchObject({ event: 'message.delivered', text: 'Fixed', isEdit: true, editedMessageId: EDITED });
+			expect(out).not.toHaveProperty('replyToMessageId');
+		});
 	});
 
 	it('includes replyToMessageId and the raw event when asked', () => {

@@ -79,6 +79,64 @@ describe('Edit', () => {
 	});
 });
 
+describe('Edit on a file', () => {
+	const ATTACHMENT = 'pho_att_01kyx9xp00e008000000000001';
+	const withContent = (content: IDataObject) => ({ ...sentByBot(), content });
+
+	it("changes a file's caption, keeping the file", async () => {
+		const { calls, result } = run(
+			{ operation: 'edit', text: 'New caption', options: { textFormat: 'markdown' } },
+			[
+				withContent({
+					type: 'attachment',
+					attachmentId: ATTACHMENT,
+					metadata: { caption: { format: 'plain', text: 'Old' } },
+				}),
+				DISPATCHED,
+			],
+		);
+		await result();
+		expect((calls[1].body as IDataObject).content).toEqual({
+			type: 'message.update',
+			content: {
+				type: 'attachment',
+				attachmentId: ATTACHMENT,
+				metadata: { caption: { format: 'markdown', text: 'New caption' } },
+			},
+		});
+	});
+
+	it('removes the caption when the new text is empty', async () => {
+		const { calls, result } = run({ operation: 'edit', text: ' ' }, [
+			withContent({ type: 'attachment', attachmentId: ATTACHMENT }),
+			DISPATCHED,
+		]);
+		await result();
+		expect((calls[1].body as IDataObject).content).toEqual({
+			type: 'message.update',
+			content: { type: 'attachment', attachmentId: ATTACHMENT },
+		});
+	});
+
+	it.each([
+		['a voice message', { type: 'voice', attachmentId: ATTACHMENT }, 'Voice messages cannot be edited.'],
+		[
+			'an album',
+			{ type: 'group', parts: [{ type: 'attachment', attachmentId: ATTACHMENT }] },
+			'Messages with several files (albums) cannot be edited.',
+		],
+		[
+			'an edit',
+			{ type: 'message.update', content: { type: 'text', format: 'plain', text: 'x' } },
+			'Only text messages and files you sent can be edited.',
+		],
+	])('refuses %s before sending', async (_name, content, message) => {
+		const { calls, result } = run({ operation: 'edit', text: 'New' }, [withContent(content)]);
+		await expect(result()).rejects.toThrow(message);
+		expect(calls).toHaveLength(1);
+	});
+});
+
 describe('Delete', () => {
 	it("reports the API's status, not a finished delete", async () => {
 		const { calls, result } = run({ operation: 'delete' }, [sentByBot(), DISPATCHED]);
@@ -125,6 +183,42 @@ describe('Get', () => {
 		const { calls, result } = run({ operation: 'get' }, [sentByBot('telegram')], ALL_CHANNELS);
 		expect(await result()).toMatchObject({ messageId: MESSAGE, channel: 'telegram' });
 		expect(calls).toHaveLength(1);
+	});
+
+	it('reports an edit as the content it carries, with isEdit and editedMessageId', async () => {
+		const EDITED = 'pho_msg_01kyx9xp00e008000000000009';
+		const edit = {
+			...sentByBot(),
+			status: 'received',
+			sentBy: { id: HUMAN, kind: 'human', handle: '123456789' },
+			parentMessageId: EDITED,
+			content: { type: 'message.update', content: { type: 'text', format: 'plain', text: 'Fixed' } },
+		};
+		const out = await run({ operation: 'get' }, [edit]).result();
+		expect(out).toMatchObject({ text: 'Fixed', contentType: 'text', isEdit: true, editedMessageId: EDITED });
+		expect(out.replyToMessageId).toBeUndefined();
+	});
+
+	it('keeps replyToMessageId for a reply and uses the trigger text rule', async () => {
+		const reply = {
+			...sentByBot(),
+			parentMessageId: 'pho_msg_01kyx9xp00e008000000000009',
+			content: {
+				type: 'group',
+				parts: [
+					{ type: 'text', format: 'plain', text: '   ' },
+					{ type: 'attachment', attachmentId: 'a', metadata: { caption: { format: 'plain', text: 'Cap' } } },
+				],
+			},
+		};
+		const out = await run({ operation: 'get' }, [reply]).result();
+		expect(out).toMatchObject({
+			text: 'Cap',
+			contentType: 'group',
+			isEdit: false,
+			replyToMessageId: 'pho_msg_01kyx9xp00e008000000000009',
+		});
+		expect(out.editedMessageId).toBeUndefined();
 	});
 
 	it("words the API's errors for the node's channel", async () => {

@@ -35,12 +35,22 @@ export const content = {
 	/** `SendGroupContent`: several parts in one message (Telegram album). Parts may not be groups. */
 	group: (parts: IDataObject[]): IDataObject => ({ type: 'group', parts }),
 	/**
-	 * Edit: `SendMessageUpdateContent`, `{ type: "message.update", content: <text part> }`.
-	 * Send with parentMessageId = the message to edit. (There is no `text.update` send type.)
+	 * Edit: `SendMessageUpdateContent`, `{ type: "message.update", content: <content after the edit> }`.
+	 * Send with parentMessageId = the message to edit. (There is no `text.update` send type.) The
+	 * inner content must match the target's: only a text message's text or a file's caption may
+	 * change, otherwise the API answers 422 UNSUPPORTED_CONTENT.
 	 */
 	textUpdate: (text: string, format: TextFormat = 'plain'): IDataObject => ({
 		type: 'message.update',
 		content: content.text(text, format),
+	}),
+	/**
+	 * Edit of a file's caption: the target's attachment with the new caption. An empty caption
+	 * leaves out `metadata.caption`, which removes the caption.
+	 */
+	captionUpdate: (attachmentId: string, caption: string, format: TextFormat = 'plain'): IDataObject => ({
+		type: 'message.update',
+		content: content.attachment(attachmentId, caption, format),
 	}),
 	/**
 	 * Delete: `SendMessageDeleteContent`, `{ type: "message.delete", reason?, scope? }`.

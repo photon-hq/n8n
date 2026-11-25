@@ -255,7 +255,9 @@ export async function handleWebhook(
 	// Gate on the selection, not on the stored handles: an empty handle list must never turn the
 	// filter off.
 	if (lines.length) {
-		const lineHandles = (staticData[LINE_HANDLES_KEY] as string[] | undefined) ?? [];
+		// Only the handles of lines selected now count: a line removed from the selection after
+		// activation must stop matching even if its handle is still stored.
+		const lineHandles = storedLineHandles(staticData, lines);
 		// The line is the recipient of a received message, and the sender of a sent one.
 		const received = event.type === EVENT_TYPES.received;
 		const line = received ? output.to : output.from;
@@ -279,6 +281,23 @@ function selectedLines(options: IDataObject): string[] {
 }
 
 /**
+ * Handles stored for the currently selected lines. Stored as `{ [resourceId]: handle }`; the old
+ * array format (no resource IDs) is treated as no handles, so those lines match by resource ID only.
+ */
+function storedLineHandles(staticData: IDataObject, lines: string[]): string[] {
+	const stored = staticData[LINE_HANDLES_KEY];
+	if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return [];
+	const byResource = stored as IDataObject;
+	const handles: string[] = [];
+	for (const resourceId of lines) {
+		if (!Object.prototype.hasOwnProperty.call(byResource, resourceId)) continue;
+		const handle = byResource[resourceId];
+		if (typeof handle === 'string' && handle !== '') handles.push(handle);
+	}
+	return handles;
+}
+
+/**
  * Resolves "Only These Lines" (resource IDs) to handles once, when the trigger activates.
  * A selected line that can't be resolved to a handle fails activation, so the filter never
  * silently matches fewer lines than were chosen.
@@ -287,7 +306,7 @@ async function storeLineHandles(ctx: IHookFunctions, projectId: string): Promise
 	const staticData = ctx.getWorkflowStaticData('node');
 	const options = ctx.getNodeParameter('options', {}) as IDataObject;
 	const lines = selectedLines(options);
-	const handles: string[] = [];
+	const handles: IDataObject = {};
 	for (const resourceId of lines) {
 		let resource: PhotonResource | undefined;
 		try {
@@ -318,7 +337,7 @@ async function storeLineHandles(ctx: IHookFunctions, projectId: string): Promise
 				},
 			);
 		}
-		handles.push(handle);
+		handles[resourceId] = handle;
 	}
 	staticData[LINE_HANDLES_KEY] = handles;
 }

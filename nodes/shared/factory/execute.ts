@@ -19,6 +19,7 @@ import {
 	toNodeOperationError,
 } from '../recipients';
 import { photonPaginate, photonRequest, type PageFilter } from '../transport';
+import { contentText, unwrapUpdate } from '../webhook/events';
 import type { PhotonMessage, Platform } from '../types';
 
 interface SpaceInfo {
@@ -522,7 +523,8 @@ async function editOrDelete(
 	if (operation === 'edit') {
 		const options = ctx.getNodeParameter('options', itemIndex, {}) as IDataObject;
 		const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
-		body = content.textUpdate(ctx.getNodeParameter('text', itemIndex) as string, format);
+		const text = ctx.getNodeParameter('text', itemIndex) as string;
+		body = editContent(ctx, original, text, format, itemIndex);
 	} else {
 		body = content.messageDelete();
 	}
@@ -545,6 +547,38 @@ async function editOrDelete(
 		actionMessageId: sent.id,
 		status: sent.status === 'dispatched' ? 'sent' : sent.status,
 	};
+}
+
+/**
+ * The `message.update` content for an edit. The API only lets an edit change a text message's text
+ * or a file's caption, and requires the update to carry the target's content type (and, for a file,
+ * its attachment), so the update is built from the original message.
+ */
+function editContent(
+	ctx: IExecuteFunctions,
+	original: PhotonMessage,
+	text: string,
+	format: 'plain' | 'markdown' | undefined,
+	itemIndex: number,
+): IDataObject {
+	const target = original.content as IDataObject | undefined;
+	const type = target?.type;
+	if (type === 'text') return content.textUpdate(text, format);
+	if (type === 'attachment' && typeof target?.attachmentId === 'string' && target.attachmentId) {
+		// An empty New Text removes the caption.
+		return content.captionUpdate(target.attachmentId, text.trim() === '' ? '' : text, format);
+	}
+	const reason =
+		type === 'voice'
+			? 'Voice messages cannot be edited.'
+			: type === 'group'
+				? 'Messages with several files (albums) cannot be edited.'
+				: 'Only text messages and files you sent can be edited.';
+	throw new NodeOperationError(ctx.getNode(), reason, {
+		itemIndex,
+		description:
+			'Edit changes the text of a text message or the caption of a single file. To change anything else, delete the message and send a new one.',
+	});
 }
 
 // ── Contacts on shared lines ──────────────────────────────────────────────────
@@ -735,42 +769,15 @@ async function getSpace(ctx: IExecuteFunctions, projectId: string, spaceId: stri
 	});
 }
 
-/** Leaf parts of a message's content: the content itself, or the parts of a `group`. */
-function contentParts(body: IDataObject | undefined): IDataObject[] {
-	if (!body || typeof body !== 'object') return [];
-	if (body.type === 'group' && Array.isArray(body.parts)) {
-		return (body.parts as unknown[]).filter(
-			(part): part is IDataObject => typeof part === 'object' && part !== null,
-		);
-	}
-	return [body];
-}
-
 /**
- * `text`: the text parts joined with new lines. A file with a caption and no text part (an inbound
- * Telegram photo, for example) carries the caption in `metadata.caption.text`, so those are used
- * when there is no text part.
+ * Get and List output. `text` follows the trigger's rule (contentText). An edit (`message.update`)
+ * reports the content it carries: `contentType` is that content's type, `isEdit` is true and the
+ * edited message is `editedMessageId` rather than `replyToMessageId`.
  */
-function messageText(body: IDataObject | undefined): string | undefined {
-	const parts = contentParts(body);
-	const texts = parts
-		.filter((part) => part.type === 'text' || part.type === 'text.update')
-		.map((part) => part.text)
-		.filter((text): text is string => typeof text === 'string');
-	if (texts.length) return texts.join('\n');
-	const captions = parts
-		.filter((part) => part.type === 'attachment' || part.type === 'voice')
-		.map((part) => {
-			const metadata = part.metadata as IDataObject | undefined;
-			const caption = metadata?.caption as IDataObject | undefined;
-			return caption?.text;
-		})
-		.filter((text): text is string => typeof text === 'string' && text.trim() !== '');
-	return captions.length ? captions.join('\n') : undefined;
-}
-
 function simplifyMessage(message: PhotonMessage): IDataObject {
-	const body = message.content as IDataObject;
+	const body = message.content as IDataObject | undefined;
+	const isEdit = body?.type === 'message.update';
+	const inner = isEdit ? (unwrapUpdate(body) as IDataObject | undefined) : body;
 	return {
 		messageId: message.id,
 		conversationId: message.space?.id,
@@ -778,9 +785,11 @@ function simplifyMessage(message: PhotonMessage): IDataObject {
 		status: message.status === 'dispatched' ? 'sent' : message.status,
 		direction: message.status === 'received' ? 'received' : 'sent',
 		from: message.sentBy?.handle,
-		text: messageText(body),
-		contentType: body?.type,
-		replyToMessageId: message.parentMessageId,
+		text: contentText(body),
+		contentType: inner?.type,
+		isEdit,
+		replyToMessageId: isEdit ? undefined : message.parentMessageId,
+		editedMessageId: isEdit ? message.parentMessageId : undefined,
 		failureCode: message.failure?.code,
 		createdAt: message.createdAt,
 	};

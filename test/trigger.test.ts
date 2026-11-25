@@ -199,7 +199,7 @@ describe('Only These Lines filter', () => {
 					projectId: PROJECT,
 					events: ['message.received'],
 				},
-				lineHandles: [],
+				lineHandles: {},
 			},
 		});
 		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
@@ -209,8 +209,37 @@ describe('Only These Lines filter', () => {
 	it('runs for a message to a selected line, by handle', async () => {
 		const { ctx } = delivery({ options: { lines: [LINE] } });
 		const staticData = ctx.getWorkflowStaticData('node');
-		staticData.lineHandles = ['+14155550000'];
+		staticData.lineHandles = { [LINE]: '+14155550000' };
 		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeDefined();
+	});
+
+	it('ignores the stored handle of a line no longer selected', async () => {
+		// The trigger was activated with LINE; the selection later changed without create() running.
+		const { ctx, json } = delivery({ options: { lines: ['pho_res_other'] } });
+		const staticData = ctx.getWorkflowStaticData('node');
+		staticData.lineHandles = { [LINE]: '+14155550000' };
+		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
+		expect(json).toHaveBeenCalledWith({ received: true, skipped: 'line' });
+	});
+
+	it('matches a line selected after activation by its resource ID', async () => {
+		const { ctx } = delivery({
+			type: 'message.delivered',
+			events: ['message.delivered'],
+			sentByKind: 'agent',
+			options: { lines: ['res_line'] },
+		});
+		const staticData = ctx.getWorkflowStaticData('node');
+		staticData.lineHandles = { [LINE]: '+14155550123' };
+		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeDefined();
+	});
+
+	it('treats the old array format as no stored handles', async () => {
+		const { ctx, json } = delivery({ options: { lines: [LINE] } });
+		const staticData = ctx.getWorkflowStaticData('node');
+		staticData.lineHandles = ['+14155550000'];
+		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
+		expect(json).toHaveBeenCalledWith({ received: true, skipped: 'line' });
 	});
 
 	it('runs for every line when no line is selected', async () => {
@@ -258,7 +287,7 @@ describe('trigger create with Only These Lines', () => {
 		await expect(triggerWebhookMethods.default.create.call(ctx)).rejects.toThrow();
 		expect(calls[0].method).toBe('GET');
 		expect(calls[0].url).toContain('/platforms/resources/pho_res_1');
-		expect(staticData.lineHandles).toEqual(['+14155550000']);
+		expect(staticData.lineHandles).toEqual({ pho_res_1: '+14155550000' });
 	});
 
 	it('fails activation, without creating a destination, when a line has no handle', async () => {

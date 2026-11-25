@@ -133,6 +133,20 @@ describe('content builders', () => {
 		});
 		expect(conforms(edit, messageUpdate)).toBe(true);
 
+		const captionEdit = content.captionUpdate(ATT, 'New caption', 'markdown');
+		expect(captionEdit).toEqual({
+			type: 'message.update',
+			content: {
+				type: 'attachment',
+				attachmentId: ATT,
+				metadata: { caption: { format: 'markdown', text: 'New caption' } },
+			},
+		});
+		expect(conforms(captionEdit, messageUpdate)).toBe(true);
+		const cleared = content.captionUpdate(ATT, '');
+		expect(cleared).toEqual({ type: 'message.update', content: { type: 'attachment', attachmentId: ATT } });
+		expect(conforms(cleared, messageUpdate)).toBe(true);
+
 		expect(content.messageDelete()).toEqual({ type: 'message.delete' });
 		const unsend = content.messageDelete('mistake', 'everyone');
 		expect(unsend).toEqual({ type: 'message.delete', reason: 'mistake', scope: 'everyone' });

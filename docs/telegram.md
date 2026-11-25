@@ -49,6 +49,14 @@ The trigger outputs one item per message:
 | `receivedAt` | When the message was received, delivered or failed |
 | `failureCode`, `failureReason` | Why a message failed (Failed events only) |
 | `replyToMessageId` | The message this one replies to, if any |
+| `isEdit` | `true` when the message is an edit of an earlier message |
+| `editedMessageId` | The message that was edited (edits only) |
+
+When someone edits a message, the trigger runs again as **New Message**, with `isEdit` set to
+`true`, `editedMessageId` set to the message they edited, and `text` and `attachments` as they are
+after the edit. A cleared caption gives `text` `null`. Edits your bot makes arrive the same way as
+**Delivered** or **Failed** events. A workflow that replies to every message also replies to edits;
+to skip them, add an **If** node that continues only when `{{ $json.isEdit }}` is false.
 
 The trigger also runs for messages in groups your bot is in. Your bot can only reply in private
 chats, so check `isGroup` before replying: add an **If** node that continues only when
@@ -109,7 +117,7 @@ file card.
 | --- | --- |
 | Message > Get | Gets a message by ID. |
 | Message > Get Many | Lists Telegram messages, newest first. Filter by conversation, direction or date. |
-| Message > Edit | Changes the text of a message your bot sent. **Options** > **Text Format**: **Plain Text** or **Markdown**, as on Send. |
+| Message > Edit | Changes the text of a text message, or the caption of a photo or file, that your bot sent. An empty **New Text** removes a caption. Voice notes and albums can't be edited. **Options** > **Text Format**: **Plain Text** or **Markdown**, as on Send. |
 | Message > Delete | Deletes a message your bot sent. Telegram only lets bots delete messages less than 48 hours old. |
 | Conversation > Show Typing | Shows (or hides) "typing..." in a chat. Send it again to keep it showing. |
 
@@ -165,6 +173,7 @@ for a Telegram rich message, which is how text is sent.
 | The file in "data" is N MB. Telegram accepts files up to 50 MB. | Send a smaller file. |
 | The photo in "data" is N MB. Telegram sends photos up to 10 MB. | Turn on **Send as File (Telegram)**, or make the photo smaller. |
 | Only messages your project sent can be changed. | Edit and Delete work on your bot's messages only. |
+| Voice messages cannot be edited. / Messages with several files (albums) cannot be edited. | Edit only changes a text message or the caption of a single photo or file. Delete the message and send a new one instead. |
 | This message is on WhatsApp Business, not Telegram. | The Message ID belongs to another channel. Use the ID of a Telegram message, for example from the Telegram (Photon) Trigger. |
 | This conversation is on iMessage, not Telegram. | Show Typing was given another channel's Conversation ID. |
 | This channel can't send this kind of content. | Telegram refused the file type or formatting. |

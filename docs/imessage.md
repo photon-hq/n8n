@@ -220,11 +220,12 @@ Output:
   "from": "+12025550101",
   "text": "Hello",
   "contentType": "text",
+  "isEdit": false,
   "createdAt": "2026-07-01T12:00:00.500Z"
 }
 ```
 
-Fields without a value are left out. A reply adds `replyToMessageId`. A failed message adds `failureCode`. `text` joins several text parts with new lines; a file with a caption and no text gives the caption.
+Fields without a value are left out. A reply adds `replyToMessageId`. An edit (Telegram only) has `isEdit` `true`, `editedMessageId` instead of `replyToMessageId`, and the content after the edit in `text` and `contentType`. A failed message adds `failureCode`. `text` joins several text parts with new lines; a file with a caption and no text gives the caption.
 
 ### Message > Get Many
 
@@ -322,7 +323,8 @@ A new message:
   "attachments": [],
   "isGroup": false,
   "receivedAt": "2026-07-01T12:00:00.000Z",
-  "status": "received"
+  "status": "received",
+  "isEdit": false
 }
 ```
 
@@ -340,6 +342,8 @@ A new message:
 | `receivedAt` | When it happened: received, delivered or failed. |
 | `status` | `received`, `delivered` or `failed`. |
 | `replyToMessageId` | Only when the message is a reply to another message. |
+| `isEdit` | `true` when the message is an edit of an earlier message. Only Telegram has edits, so on iMessage it is always `false`. An edit runs **New Message** again, with `text` and `attachments` as they are after the edit. |
+| `editedMessageId` | Only on edits: the message that was edited. |
 | `failureCode`, `failureReason` | Only on failed messages. See below. |
 | `raw` | Only with **Include Raw Event**. |
 
@@ -358,6 +362,7 @@ A failed message adds `failureCode` and a plain-English `failureReason`:
   "isGroup": false,
   "receivedAt": "2026-07-01T12:00:05.000Z",
   "status": "failed",
+  "isEdit": false,
   "failureCode": "recipient_unreachable",
   "failureReason": "The recipient could not be reached. Check the address, that it can be reached, and that it supports this channel."
 }
