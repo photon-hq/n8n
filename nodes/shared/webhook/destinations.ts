@@ -1,11 +1,14 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IDataObject, IHookFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 import { API_VERSION } from '../constants';
 import { photonPaginate, photonRequest } from '../transport';
 import type { StoredDestination } from '../types';
 
-/** Destination name prefix, so cleanup only ever touches destinations this package created. */
+/**
+ * Destination name prefix, so cleanup only ever touches destinations this package created.
+ * Names are `n8n [<instance tag>]: ...`, or `n8n: ...` when n8n gives no instance ID.
+ */
 export const DESTINATION_NAME_PREFIX = 'n8n';
 
 /** Key under getWorkflowStaticData('node') that holds the StoredDestination. */
@@ -29,7 +32,38 @@ interface CreateDestinationResponse {
 	signingSecret: string;
 }
 
-const NAME_PREFIX = `${DESTINATION_NAME_PREFIX}: `;
+const UNTAGGED_NAME_PREFIX = `${DESTINATION_NAME_PREFIX}: `;
+const TAGGED_NAME_PREFIX = `${DESTINATION_NAME_PREFIX} [`;
+
+function taggedNamePrefix(tag: string): string {
+	return `${TAGGED_NAME_PREFIX}${tag}]: `;
+}
+
+/** Whether this package created the destination (its name starts with "n8n [" or "n8n: "). */
+function isOwnName(name: unknown): name is string {
+	return (
+		typeof name === 'string' &&
+		(name.startsWith(UNTAGGED_NAME_PREFIX) || name.startsWith(TAGGED_NAME_PREFIX))
+	);
+}
+
+/**
+ * Short tag for the n8n instance: the first 8 hex chars of sha256(instance ID), so the ID itself
+ * is not exposed in Photon. Undefined when n8n provides no instance ID.
+ */
+export function instanceTag(ctx: IHookFunctions): string | undefined {
+	const getInstanceId = (ctx as Partial<Pick<IHookFunctions, 'getInstanceId'>>).getInstanceId;
+	if (typeof getInstanceId !== 'function') return undefined;
+	let instanceId: unknown;
+	try {
+		instanceId = getInstanceId.call(ctx);
+	} catch {
+		// No instance ID: name the destination without a tag.
+		return undefined;
+	}
+	if (typeof instanceId !== 'string' || instanceId === '') return undefined;
+	return createHash('sha256').update(instanceId).digest('hex').slice(0, 8);
+}
 
 function destinationsPath(projectId: string): string {
 	return `/v1/projects/${encodeURIComponent(projectId)}/webhooks/destinations`;
@@ -164,52 +198,73 @@ function pathFromWebhookSegment(path: string, webhookId: string): string | undef
  * and so is safe to delete before creating a new one.
  *
  * All of these must hold:
- * 1. Its name starts with "n8n: " (only destinations this package created).
- * 2. Its URL path matches the current webhook URL path, which contains this node's webhookId:
- *    exactly, or, for the destination we stored for this node, from the segment before the
- *    webhookId on (n8n's path prefix, WEBHOOK_URL or N8N_ENDPOINT_WEBHOOK, may have changed).
- *    Either way the segment before the webhookId must match, which keeps n8n's test URL
- *    (/webhook-test/<id>/...) and production URL (/webhook/<id>/...) apart, so clicking
- *    "Listen for test event" never deletes the active workflow's destination, or the reverse.
+ * 1. Its name starts with "n8n [" or "n8n: " (only destinations this package created).
+ * 2. The current webhook URL path contains this node's webhookId.
  * 3. One of:
- *    a. it is the destination we stored for this node (only the host or path prefix changed), or
- *    b. its origin equals the current one (an exact duplicate of our URL), or
- *    c. its host is localhost, a private address or a dev tunnel, whose URLs change on restart.
+ *    a. Stored ID: it is the destination stored in this node's static data, its name carries this
+ *       n8n instance's tag ("n8n [<tag>]: "), its path matches the current path from the segment
+ *       before the webhookId on, and it is on the current origin or a dev host. This cleans up after
+ *       a change of the WEBHOOK_URL path prefix (https://a.com/webhook/<id>/... to
+ *       https://a.com/n8n/webhook/<id>/...) or of a dev host. A destination on another public host
+ *       is never deleted this way: n8n derives the instance ID from the encryption key, so a
+ *       database clone of production (same key, same tag, same static data) on another host
+ *       would otherwise delete production's live destination. After a public host change the old
+ *       destination is left as an orphan, which only collects failed deliveries.
+ *    b. Duplicate: its origin and path equal the current URL's exactly, whatever its tag.
+ *    c. Dev host: its name carries this instance's tag, its host is localhost, a private address
+ *       or a dev tunnel (URLs that change on restart), and its path equals the current path exactly.
  *
- * A destination on another public host is never deleted, even with the same webhookId: an
- * imported copy of this workflow on another n8n instance keeps the node's webhookId, and its
- * destination is live. v1 deleted every localhost/tunnel webhook on the project, including other
- * workflows'; rule 2 prevents that.
+ * The tag requirement in 3a and 3c protects other n8n instances: static data (and with it the
+ * stored ID) and the webhookId are copied by `n8n export:workflow`/`import:workflow`, the public
+ * API or a database clone, so a copy of this workflow on another instance, or a teammate's
+ * tunnel running the same workflow JSON against the same Photon project, has a live destination
+ * that matches everything but the tag. An untagged "n8n: " name never matches 3a or 3c.
+ *
+ * Every branch compares the segment before the webhookId, which keeps n8n's test URL
+ * (/webhook-test/<id>/...) and production URL (/webhook/<id>/...) apart, so "Listen for test
+ * event" never deletes the active workflow's destination, or the reverse. A change of that
+ * segment (N8N_ENDPOINT_WEBHOOK or N8N_ENDPOINT_WEBHOOK_TEST) is therefore not cleaned up and
+ * leaves the old destination as an orphan to delete by hand in Photon.
+ * A destination of another workflow's node is never deleted (v1 deleted every localhost/tunnel
+ * webhook on the project); rule 2 and the path match prevent that.
  */
 export function isStaleOwnDestination(
 	remote: Pick<RemoteDestination, 'destinationId' | 'name' | 'url'>,
 	currentUrl: string,
 	webhookId: string | undefined,
-	storedId?: string,
+	storedId: string | undefined,
+	tag: string | undefined,
 ): boolean {
-	if (!webhookId || typeof remote.name !== 'string' || !remote.name.startsWith(NAME_PREFIX)) {
-		return false;
-	}
+	if (!webhookId || !isOwnName(remote.name)) return false;
 	const current = parseUrl(currentUrl);
 	const candidate = parseUrl(remote.url);
 	if (!current || !candidate) return false;
 	const currentPath = trimSlash(current.pathname);
 	if (!currentPath.split('/').includes(webhookId)) return false;
 	const candidatePath = trimSlash(candidate.pathname);
-	const isStored = storedId !== undefined && remote.destinationId === storedId;
-	if (isStored) {
+	const sameInstance = tag !== undefined && remote.name.startsWith(taggedNamePrefix(tag));
+	if (sameInstance && storedId !== undefined && remote.destinationId === storedId) {
 		const tail = pathFromWebhookSegment(currentPath, webhookId);
-		return tail !== undefined && tail === pathFromWebhookSegment(candidatePath, webhookId);
+		const samePlace = candidate.origin === current.origin || isDevHost(candidate.hostname);
+		if (samePlace && tail !== undefined && tail === pathFromWebhookSegment(candidatePath, webhookId)) {
+			return true;
+		}
 	}
 	if (candidatePath !== currentPath) return false;
-	return candidate.origin === current.origin || isDevHost(candidate.hostname);
+	if (candidate.origin === current.origin) return true;
+	return sameInstance && isDevHost(candidate.hostname);
 }
 
-/** `n8n: <workflow name or id> / <node name>`, cut to the API's maximum name length. */
+/**
+ * `n8n [<instance tag>]: <workflow name or id> / <node name>` (`n8n: ...` without an instance ID),
+ * cut to the API's maximum name length.
+ */
 export function destinationName(ctx: IHookFunctions): string {
 	const workflow = ctx.getWorkflow();
 	const workflowLabel = workflow.name || workflow.id || 'workflow';
-	const name = `${NAME_PREFIX}${workflowLabel} / ${ctx.getNode().name}`;
+	const tag = instanceTag(ctx);
+	const prefix = tag === undefined ? UNTAGGED_NAME_PREFIX : taggedNamePrefix(tag);
+	const name = `${prefix}${workflowLabel} / ${ctx.getNode().name}`;
 	// The limit counts characters (code points), not UTF-16 units.
 	const chars = Array.from(name);
 	return chars.length > DESTINATION_NAME_MAX_LENGTH
@@ -302,13 +357,14 @@ async function deleteStaleDestinations(
 	stored: StoredDestination | undefined,
 ): Promise<void> {
 	const webhookId = ctx.getNode().webhookId;
+	const tag = instanceTag(ctx);
 	const candidates = await photonPaginate<RemoteDestination>(
 		ctx,
 		{ method: 'GET', path: destinationsPath(projectId), qs: { pageSize: 100 } },
 		'destinations',
 	);
 	const deletions: Array<{ projectId: string; id: string }> = candidates
-		.filter((remote) => isStaleOwnDestination(remote, url, webhookId, stored?.id))
+		.filter((remote) => isStaleOwnDestination(remote, url, webhookId, stored?.id, tag))
 		.map((remote) => ({ projectId, id: remote.destinationId }));
 
 	// The stored destination may belong to a project this node no longer uses, or be missing
@@ -326,7 +382,11 @@ async function deleteStaleDestinations(
 			stored.id,
 			stored.projectId === projectId ? [] : [401, 403],
 		);
-		if (remote && !remote.deletedAt && isStaleOwnDestination(remote, url, webhookId, stored.id)) {
+		if (
+			remote &&
+			!remote.deletedAt &&
+			isStaleOwnDestination(remote, url, webhookId, stored.id, tag)
+		) {
 			deletions.push({ projectId: stored.projectId, id: stored.id });
 		}
 	}
