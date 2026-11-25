@@ -17,6 +17,25 @@ function size(bytes: number): string {
 	return bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : megabytes(bytes);
 }
 
+interface GraphemeSegmenter {
+	segment(text: string): Iterable<unknown>;
+}
+type SegmenterConstructor = new (
+	locale: string,
+	options: { granularity: 'grapheme' },
+) => GraphemeSegmenter;
+
+/**
+ * User-perceived characters, counted as imessage-service counts them (Intl.Segmenter graphemes).
+ * Intl.Segmenter is in every supported Node.js version but not in this project's TypeScript lib, so
+ * it is reached through a narrow type. Without it, code points are counted, which is never fewer.
+ */
+function graphemeCount(text: string): number {
+	const Segmenter = (Intl as unknown as { Segmenter?: SegmenterConstructor }).Segmenter;
+	if (!Segmenter) return Array.from(text).length;
+	return Array.from(new Segmenter('en', { granularity: 'grapheme' }).segment(text)).length;
+}
+
 /** Albums hold 2 to 10 files unless a channel says otherwise. */
 const DEFAULT_ALBUM_SIZE = { min: 2, max: 10 };
 
@@ -54,11 +73,11 @@ export async function assertSendLimits(
 			'Shorten the caption, or send the rest as a separate text message.',
 		);
 	}
-	if (caption && limits.maxCaptionCodePoints !== undefined) {
-		const length = Array.from(caption).length;
-		if (length > limits.maxCaptionCodePoints) {
+	if (caption && limits.maxCaptionGraphemes !== undefined) {
+		const length = graphemeCount(caption);
+		if (length > limits.maxCaptionGraphemes) {
 			throw fail(
-				`The caption is ${length} characters long. ${channel.displayName} allows up to ${limits.maxCaptionCodePoints}.`,
+				`The caption is ${length} characters long. ${channel.displayName} allows up to ${limits.maxCaptionGraphemes}.`,
 				'Shorten the caption, or send the rest as a separate text message.',
 			);
 		}

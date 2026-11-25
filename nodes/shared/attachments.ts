@@ -27,6 +27,21 @@ const MAX_FILENAME_BYTES = 1024;
 const OCTET_STREAM = 'application/octet-stream';
 
 /**
+ * Generic types that say nothing about the content, such as S3's default `binary/octet-stream` for
+ * objects stored without a Content-Type. The file name's extension is used instead.
+ */
+const GENERIC_TYPES = new Set([
+	OCTET_STREAM,
+	'binary/octet-stream',
+	'application/binary',
+	'application/x-binary',
+	'application/unknown',
+	'application/download',
+	'application/x-download',
+	'application/force-download',
+]);
+
+/**
  * Non-standard names for common media types, as n8n's MIME lookup (`text/x-vcard` for .vcf,
  * `audio/wave` for .wav) and HTTP servers report them. Channels check the standard name, and the
  * SMS platform refuses the others.
@@ -94,7 +109,7 @@ const EXTENSION_TYPES: Record<string, string> = {
  */
 export function fileContentType(mimeType: string | undefined, fileName?: string): string {
 	const essence = (mimeType ?? '').split(';')[0].trim().toLowerCase();
-	if (CONTENT_TYPE_PATTERN.test(essence) && essence !== OCTET_STREAM) {
+	if (CONTENT_TYPE_PATTERN.test(essence) && !GENERIC_TYPES.has(essence)) {
 		return MIME_ALIASES[essence] ?? essence;
 	}
 	const extension = /\.([A-Za-z0-9]+)$/.exec(fileName ?? '')?.[1].toLowerCase();

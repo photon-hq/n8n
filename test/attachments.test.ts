@@ -138,6 +138,8 @@ describe('fileContentType', () => {
 		expect(fileContentType('application/octet-stream', 'photo.JPG')).toBe('image/jpeg');
 		expect(fileContentType(undefined, 'card.vcf')).toBe('text/vcard');
 		expect(fileContentType('', 'take.wav')).toBe('audio/wav');
+		expect(fileContentType('binary/octet-stream', 'photo.jpg')).toBe('image/jpeg');
+		expect(fileContentType('application/force-download', 'card.vcf')).toBe('text/vcard');
 		expect(fileContentType('application/octet-stream', 'archive.unknown')).toBe('application/octet-stream');
 		expect(fileContentType('application/octet-stream', 'README')).toBe('application/octet-stream');
 		// A specific type wins over the extension.

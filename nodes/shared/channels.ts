@@ -82,11 +82,8 @@ export interface ChannelLimits {
 	photoMimeTypes?: string[];
 	/** Longest caption, also where the caption goes as text (see `captions`). */
 	maxCaptionLength?: number;
-	/**
-	 * Longest caption in Unicode code points. For a platform that counts user-perceived characters
-	 * (graphemes), this is never more than it allows: a grapheme is one or more code points.
-	 */
-	maxCaptionCodePoints?: number;
+	/** Longest caption in user-perceived characters (graphemes), as the platform counts them. */
+	maxCaptionGraphemes?: number;
 	/** Fewest and most files in one album. */
 	albumSize?: { min: number; max: number };
 	/** Most bytes of media in one message, all files together. */
@@ -130,7 +127,7 @@ export const IMESSAGE: ChannelDefinition = {
 		voiceMimeTypes: ['audio/m4a', 'audio/mp4', 'audio/x-m4a', 'audio/x-caf'],
 		voiceFormats: 'M4A or CAF audio',
 		// The caption goes as a separate text message, at most MAX_TEXT_CHARACTERS (10,000 graphemes).
-		maxCaptionCodePoints: 10_000,
+		maxCaptionGraphemes: 10_000,
 	},
 	triggerNotice:
 		'On a shared line, add your phone number with the iMessage node\'s Contact > Add operation, then text the line from your phone to test this trigger.',

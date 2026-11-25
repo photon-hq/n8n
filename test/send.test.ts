@@ -173,6 +173,18 @@ describe('Captions on channels without captions', () => {
 		expect(writes(calls)).toHaveLength(0);
 	});
 
+	it('counts an iMessage caption in graphemes, as the platform does', async () => {
+		// 3,000 family emoji: 3,000 graphemes, but 21,000 code points.
+		const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: family.repeat(3000) },
+			[...conversation, { id: 'pho_att_1' }, SENT, { id: 'pho_msg_caption', status: 'dispatched' }],
+			{ binaries: { data: { mimeType: 'image/png', bytes: 10, fileName: 'r.png' } } },
+		);
+		await executeAction(ctx, ALL_CHANNELS);
+		expect(sends(calls)).toHaveLength(2);
+	});
+
 	it('sends an SMS caption as the MMS text, in the same message as the file', async () => {
 		const { ctx, calls } = executeContext(
 			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: 'Your receipt' },
