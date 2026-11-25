@@ -70,7 +70,9 @@ describe('WhatsApp Business node', () => {
 	it('is named for its file and class', () => {
 		expect(description.name).toBe('photonWhatsapp');
 		expect(description.icon).toBe('file:whatsapp.svg');
-		expect(description.usableAsTool).toBe(true);
+		expect(description.usableAsTool).toMatchObject({
+			replacements: { description: expect.stringContaining('24 hours') },
+		});
 	});
 
 	it('says why to pick it over the built-in WhatsApp node', () => {

@@ -86,6 +86,7 @@ Texts from ordinary phone numbers are delivered. To test the trigger, text your 
 | Sending is paused because of a billing problem on your Photon account. | Pay the overdue invoices in the Photon Dashboard billing page to resume sending. |
 | This project has no SMS number yet. Buy one in the Photon Dashboard. | Shown in the From list. Buy a number at https://app.photon.codes/project/platforms/sms. |
 | SMS messages can't be sent as a reply to another message. | Remove Reply to Message ID from the options (Messaging (Photon) node only). |
+| This message is on iMessage, not SMS. | Get was given the Message ID of another channel's message. Use that channel's node, or Messaging (Photon). |
 
 The checks on To and Recipients run in n8n before anything is sent. When you reply in a conversation, Photon checks the numbers when it sends instead, and an unsupported group fails with "Photon can't send messages to this conversation."
 

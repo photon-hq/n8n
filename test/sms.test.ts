@@ -65,13 +65,18 @@ describe('SMS node', () => {
 		expect(description.icon).toBe('file:sms.svg');
 	});
 
+	it('says why to pick it over the built-in SMS nodes', () => {
+		expect(description.description).toMatch(/One account and one trigger/);
+		expect(description.description).toMatch(/fall back to SMS/);
+	});
+
 	it('offers Send, Get and Get Many, and no other resource', () => {
 		const operation = prop(description.properties, 'operation', 'message');
 		expect(values(operation)).toEqual(['send', 'get', 'getAll']);
 		expect(values(prop(description.properties, 'resource'))).toEqual(['message']);
 		expect(
 			(operation.options as INodePropertyOptions[]).find((option) => option.value === 'send')?.action,
-		).toBe('Send an SMS');
+		).toBe('Send or reply with an SMS');
 	});
 
 	it('offers Group, Text, Image or File and Voice Note, without caption or album', () => {

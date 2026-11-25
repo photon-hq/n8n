@@ -14,9 +14,6 @@ export function buildActionProperties(
 	const kinds = new Set<ContentKind>(channels.flatMap((channel) => channel.contentKinds));
 	const startsConversations = channels.some((channel) => channel.startsConversations !== false);
 	const groups = startsConversations && channels.some((channel) => channel.groups);
-	const captions = channels.some((channel) => channel.captions);
-	const replyTo = channels.some((channel) => channel.replyTo !== false);
-	const telegram = channels.some((channel) => channel.platform === 'telegram');
 	const single = channels.length === 1 ? channels[0] : undefined;
 
 	const has = (op: ChannelOperation) => ops.has(op);
@@ -30,7 +27,6 @@ export function buildActionProperties(
 	if (contactOps.length) resources.push({ name: 'Contact', value: 'contact' });
 	if (conversationOps.length) resources.push({ name: 'Conversation', value: 'conversation' });
 
-	const noun = single?.noun ?? 'message';
 	const on = (resource: string, operation: string[]) => ({
 		show: { resource: [resource], operation },
 	});
@@ -78,7 +74,7 @@ export function buildActionProperties(
 			type: 'options',
 			noDataExpression: true,
 			displayOptions: { show: { resource: ['message'] } },
-			options: messageOps.map((op) => MESSAGE_OPERATIONS[op](noun)),
+			options: messageOps.map((op) => MESSAGE_OPERATIONS[op](single)),
 			default: 'send',
 		},
 	);
@@ -105,7 +101,7 @@ export function buildActionProperties(
 				{
 					name: 'Show Typing',
 					value: 'typing',
-					action: 'Show typing in a conversation',
+					action: 'Show or hide typing in a conversation',
 					description: 'Show or hide the typing indicator',
 				},
 			],
@@ -124,50 +120,47 @@ export function buildActionProperties(
 	}
 
 	// ── Send message ────────────────────────────────────────────────────────────
-	const sendToOptions: INodePropertyOptions[] = [];
-	if (startsConversations) {
-		sendToOptions.push({
-			name: 'Contact',
-			value: 'contact',
-			description: 'Send to one phone number, email or username',
-		});
-	}
-	if (groups) {
-		sendToOptions.push({
-			name: 'Group',
-			value: 'group',
-			description: 'Start or continue a group conversation with several people',
-		});
-	}
-	sendToOptions.push({
-		name: 'This Conversation',
-		value: 'conversation',
-		description: 'Reply in an existing conversation, for example the one a trigger received',
-	});
+	// Properties whose choices depend on the channel. A single-channel node gets one copy;
+	// Messaging (Photon) gets one per set of channels with the same choices (see followChannel).
+	const perChannel = (
+		base: INodeProperties,
+		scope: 'channel' | 'newConversation',
+		make: (subset: ChannelDefinition[]) => Partial<INodeProperties> | undefined,
+	): INodeProperties[] => {
+		if (!options.multiChannel) {
+			const fields = make(channels);
+			return fields ? [{ ...base, ...fields }] : [];
+		}
+		return followChannel(base, channels, scope, make);
+	};
 
 	properties.push(
-		{
-			displayName: 'Send To',
-			name: 'sendTo',
-			type: 'options',
-			options: sendToOptions,
-			default: 'conversation',
-			displayOptions: on('message', ['send']),
-		},
-		{
-			displayName: 'From Name or ID',
-			name: 'from',
-			type: 'options',
-			typeOptions: {
-				loadOptionsMethod: 'getLines',
-				loadOptionsDependsOn: options.multiChannel ? ['project', 'channel'] : ['project'],
+		...perChannel(
+			{
+				displayName: 'Send To',
+				name: 'sendTo',
+				type: 'options',
+				options: [],
+				default: 'conversation',
+				displayOptions: on('message', ['send']),
 			},
-			default: '',
-			description:
-				'Line or number to send from. Leave empty when replying in a conversation to use its line. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-			displayOptions: { show: { resource: ['message'], operation: ['send'] } },
-		},
+			'channel',
+			(subset) => ({ options: sendToOptions(subset) }),
+		),
 	);
+	properties.push({
+		displayName: 'From Name or ID',
+		name: 'from',
+		type: 'options',
+		typeOptions: {
+			loadOptionsMethod: 'getLines',
+			loadOptionsDependsOn: options.multiChannel ? ['project', 'channel'] : ['project'],
+		},
+		default: '',
+		description:
+			'Line or number to send from. Leave empty when replying in a conversation to use its line. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+		displayOptions: { show: { resource: ['message'], operation: ['send'] } },
+	});
 	if (startsConversations) {
 		properties.push({
 			displayName: 'To',
@@ -204,14 +197,23 @@ export function buildActionProperties(
 				show: { resource: ['message'], operation: ['send'], sendTo: ['conversation'] },
 			},
 		},
-		{
-			displayName: 'Content',
-			name: 'contentKind',
-			type: 'options',
-			options: CONTENT_OPTIONS.filter((option) => kinds.has(option.value as ContentKind)),
-			default: 'text',
-			displayOptions: on('message', ['send']),
-		},
+		...perChannel(
+			{
+				displayName: 'Content',
+				name: 'contentKind',
+				type: 'options',
+				options: [],
+				default: 'text',
+				displayOptions: on('message', ['send']),
+			},
+			'newConversation',
+			(subset) => {
+				const subsetKinds = new Set(subset.flatMap((channel) => channel.contentKinds));
+				return {
+					options: CONTENT_OPTIONS.filter((option) => subsetKinds.has(option.value as ContentKind)),
+				};
+			},
+		),
 		{
 			displayName: 'Message',
 			name: 'text',
@@ -245,69 +247,34 @@ export function buildActionProperties(
 			displayOptions: { show: { resource: ['message'], operation: ['send'], contentKind: ['album'] } },
 		});
 	}
-	if (captions) {
-		properties.push({
-			displayName: 'Caption',
-			name: 'caption',
-			type: 'string',
-			default: '',
-			description: 'Text shown under the file or album',
-			displayOptions: {
-				show: { resource: ['message'], operation: ['send'], contentKind: ['file', 'album'] },
+	properties.push(
+		...perChannel(
+			{
+				displayName: 'Caption',
+				name: 'caption',
+				type: 'string',
+				default: '',
+				description: 'Text shown under the file or album',
+				displayOptions: {
+					show: { resource: ['message'], operation: ['send'], contentKind: ['file', 'album'] },
+				},
 			},
-		});
-	}
-
-	const sendOptions: INodeProperties[] = [
-		{
-			displayName: 'Idempotency Key',
-			name: 'idempotencyKey',
-			type: 'string',
-			default: '',
-			description:
-				'Sends with the same key are only delivered once. By default the node builds one from the execution, node and item, so "Retry on Fail" never sends twice. Re-running a whole execution can send again; to prevent that, set this to an expression based on an ID in the input, such as an order ID.',
-		},
-	];
-	if (replyTo) {
-		sendOptions.push({
-			displayName: 'Reply to Message ID',
-			name: 'replyToMessageId',
-			type: 'string',
-			default: '',
-			description: 'Show this message as a reply to an earlier message',
-		});
-	}
-	if (kinds.has('text')) {
-		sendOptions.push({
-			displayName: 'Text Format',
-			name: 'textFormat',
-			type: 'options',
-			options: [
-				{ name: 'Plain Text', value: 'plain' },
-				{ name: 'Markdown', value: 'markdown' },
-			],
-			default: 'plain',
-		});
-	}
-	if (telegram) {
-		sendOptions.push({
-			displayName: 'Send as File (Telegram)',
-			name: 'telegramSendAsFile',
-			type: 'boolean',
-			default: false,
-			description:
-				'Whether to send photos and videos as files, without compression. Needed for photos over 10 MB.',
-		});
-	}
-	properties.push({
-		displayName: 'Options',
-		name: 'options',
-		type: 'collection',
-		placeholder: 'Add Option',
-		default: {},
-		displayOptions: on('message', ['send']),
-		options: sendOptions.sort((a, b) => a.displayName.localeCompare(b.displayName)),
-	});
+			'newConversation',
+			(subset) => (subset.some((channel) => channel.captions) ? {} : undefined),
+		),
+		...perChannel(
+			{
+				displayName: 'Options',
+				name: 'options',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: on('message', ['send']),
+			},
+			'newConversation',
+			(subset) => ({ options: sendOptions(subset) }),
+		),
+	);
 
 	// ── Message by ID: get, mark read, edit, delete ────────────────────────────
 	const byId = messageOps.filter((op) => ['get', 'markRead', 'edit', 'delete'].includes(op));
@@ -331,6 +298,17 @@ export function buildActionProperties(
 			required: true,
 			displayOptions: on('message', ['edit']),
 		});
+		if (kinds.has('text')) {
+			properties.push({
+				displayName: 'Options',
+				name: 'options',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				displayOptions: on('message', ['edit']),
+				options: [{ ...TEXT_FORMAT }],
+			});
+		}
 	}
 
 	// ── Get many ───────────────────────────────────────────────────────────────
@@ -447,6 +425,70 @@ export function buildActionProperties(
 	return properties;
 }
 
+/** Send To choices for a set of channels. This Conversation is always offered. */
+function sendToOptions(channels: ChannelDefinition[]): INodePropertyOptions[] {
+	const startsConversations = channels.some((channel) => channel.startsConversations !== false);
+	const groups = startsConversations && channels.some((channel) => channel.groups);
+	const out: INodePropertyOptions[] = [];
+	if (startsConversations) {
+		out.push({
+			name: 'Contact',
+			value: 'contact',
+			description: 'Send to one phone number, email or username',
+		});
+	}
+	if (groups) {
+		out.push({
+			name: 'Group',
+			value: 'group',
+			description: 'Start or continue a group conversation with several people',
+		});
+	}
+	out.push({
+		name: 'This Conversation',
+		value: 'conversation',
+		description: 'Reply in an existing conversation, for example the one a trigger received',
+	});
+	return out;
+}
+
+/** Send > Options for a set of channels, sorted by name. */
+function sendOptions(channels: ChannelDefinition[]): INodeProperties[] {
+	const out: INodeProperties[] = [
+		{
+			displayName: 'Idempotency Key',
+			name: 'idempotencyKey',
+			type: 'string',
+			default: '',
+			description:
+				'Sends with the same key are only delivered once. By default the node builds one from the execution, node and item, so "Retry on Fail" never sends twice. Re-running a whole execution can send again; to prevent that, set this to an expression based on an ID in the input, such as an order ID.',
+		},
+	];
+	if (channels.some((channel) => channel.replyTo !== false)) {
+		out.push({
+			displayName: 'Reply to Message ID',
+			name: 'replyToMessageId',
+			type: 'string',
+			default: '',
+			description: 'Show this message as a reply to an earlier message',
+		});
+	}
+	if (channels.some((channel) => channel.contentKinds.includes('text'))) {
+		out.push({ ...TEXT_FORMAT });
+	}
+	if (channels.some((channel) => channel.platform === 'telegram')) {
+		out.push({
+			displayName: 'Send as File (Telegram)',
+			name: 'telegramSendAsFile',
+			type: 'boolean',
+			default: false,
+			description:
+				'Whether to send photos and videos as files, without compression. Needed for photos over 10 MB.',
+		});
+	}
+	return out.sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
 const CONTENT_OPTIONS: INodePropertyOptions[] = [
 	{ name: 'Text', value: 'text' },
 	{ name: 'Image or File', value: 'file' },
@@ -454,27 +496,57 @@ const CONTENT_OPTIONS: INodePropertyOptions[] = [
 	{ name: 'Album', value: 'album', description: 'Several photos or videos in one message' },
 ];
 
-const MESSAGE_OPERATIONS: Record<string, (noun: string) => INodePropertyOptions> = {
-	send: (noun) => ({
+/*
+ * Operation actions are written for an AI agent as well as for people. When a node is used as a
+ * tool, n8n describes it to the model as "<action> in <node name>" (NodeHelpers.makeDescription,
+ * Tool Description "Set Automatically"), and names the node after the same string, which becomes
+ * the tool name. Tool names are limited to 64 characters by the model APIs, so each action stays
+ * short: test/toolDescriptions.test.ts checks the length. The node's `usableAsTool.replacements`
+ * carries the longer, model-facing description used when Tool Description is "Set Manually".
+ */
+const MESSAGE_OPERATIONS: Record<string, (single?: ChannelDefinition) => INodePropertyOptions> = {
+	send: (single) => ({
 		name: 'Send',
 		value: 'send',
-		action: `Send ${article(noun)} ${noun}`,
-		description: 'Send a message, or reply in a conversation',
+		action: !single
+			? 'Send a message or reply in a conversation'
+			: single.startsConversations === false
+				? `Reply in a ${single.displayName} conversation`
+				: `Send or reply with ${article(single.noun)} ${single.noun}`,
+		description:
+			single?.startsConversations === false
+				? 'Reply in a conversation'
+				: 'Send a message, or reply in a conversation',
 	}),
-	get: () => ({ name: 'Get', value: 'get', action: 'Get a message', description: 'Get a message by ID' }),
+	get: () => ({
+		name: 'Get',
+		value: 'get',
+		action: 'Get a message by its ID',
+		description: 'Get a message by ID',
+	}),
 	getAll: () => ({
 		name: 'Get Many',
 		value: 'getAll',
-		action: 'Get many messages',
+		action: 'Get many messages, newest first',
 		description: 'List messages, newest first',
 	}),
 	markRead: () => ({
 		name: 'Mark as Read',
 		value: 'markRead',
-		action: 'Mark a message as read',
+		action: 'Mark a received message as read',
 	}),
-	edit: () => ({ name: 'Edit', value: 'edit', action: 'Edit a message', description: 'Change the text of a sent message' }),
-	delete: () => ({ name: 'Delete', value: 'delete', action: 'Delete a message', description: 'Delete a sent message' }),
+	edit: () => ({
+		name: 'Edit',
+		value: 'edit',
+		action: 'Edit the text of a message you sent',
+		description: 'Change the text of a sent message',
+	}),
+	delete: () => ({
+		name: 'Delete',
+		value: 'delete',
+		action: 'Delete a message you sent',
+		description: 'Delete a sent message',
+	}),
 };
 
 const CONTACT_OPERATIONS: Record<string, INodePropertyOptions> = {
@@ -491,6 +563,76 @@ const CONTACT_OPERATIONS: Record<string, INodePropertyOptions> = {
 		description: 'Free the shared-line seat this contact uses',
 	},
 };
+
+const TEXT_FORMAT: INodeProperties = {
+	displayName: 'Text Format',
+	name: 'textFormat',
+	type: 'options',
+	options: [
+		{ name: 'Plain Text', value: 'plain' },
+		{ name: 'Markdown', value: 'markdown' },
+	],
+	default: 'plain',
+};
+
+/**
+ * Messaging (Photon) only: copies of one Send property, so that it offers what the selected
+ * channel supports. n8n allows several properties with one name when their display rules don't
+ * overlap, and shows the copy whose rules match.
+ *
+ * - `scope: 'channel'` (Send To): the choices depend on the Channel field alone.
+ * - `scope: 'newConversation'` (Content, Caption, Options): the channel is only known when
+ *   Send To is Contact or Group. A reply uses the channel of its conversation, so it offers every
+ *   channel's choices, and the node checks them when it runs.
+ *
+ * A Channel the editor can't resolve (an expression without input data, or an unknown value)
+ * gets every channel's choices.
+ *
+ * When it runs, n8n reads parameters with expressions unresolved, and treats a display rule that
+ * meets an expression as matched. Then several copies can match, and for a collection the last
+ * one decides which values are kept, so the copy with every choice always comes last.
+ *
+ * `make` returns the property's fields for a set of channels, or undefined to leave it out.
+ */
+function followChannel(
+	base: INodeProperties,
+	channels: ChannelDefinition[],
+	scope: 'channel' | 'newConversation',
+	make: (subset: ChannelDefinition[]) => Partial<INodeProperties> | undefined,
+): INodeProperties[] {
+	const show = base.displayOptions?.show ?? {};
+	const candidates =
+		scope === 'channel'
+			? channels
+			: channels.filter((channel) => channel.startsConversations !== false);
+	const filtered = scope === 'newConversation' ? { ...show, sendTo: ['contact', 'group'] } : show;
+	const out: INodeProperties[] = [];
+	const add = (
+		fields: Partial<INodeProperties> | undefined,
+		displayOptions: INodeProperties['displayOptions'],
+	) => {
+		if (fields) out.push({ ...base, ...fields, displayOptions });
+	};
+
+	const groups = new Map<string, ChannelDefinition[]>();
+	for (const channel of candidates) {
+		const key = JSON.stringify(make([channel]) ?? null);
+		groups.set(key, [...(groups.get(key) ?? []), channel]);
+	}
+	for (const subset of groups.values()) {
+		add(make(subset), {
+			show: { ...filtered, channel: subset.map((channel) => channel.platform) },
+		});
+	}
+	add(make(candidates), {
+		show: filtered,
+		hide: { channel: channels.map((channel) => channel.platform) },
+	});
+	if (scope === 'newConversation') {
+		add(make(channels), { show: { ...show, sendTo: ['conversation'] } });
+	}
+	return out;
+}
 
 function article(noun: string): string {
 	return /^[aeiou]/i.test(noun) || /^(SMS|iMessage)$/.test(noun) ? 'an' : 'a';

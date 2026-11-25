@@ -408,6 +408,7 @@ The node also checks some things before it calls Photon:
 | "..." is not a valid phone number. | Use the international format, for example `+14155550123`. |
 | This conversation is on WhatsApp. Use the WhatsApp node or Messaging (Photon) to reply. | The conversation came from another channel's trigger. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
 | This conversation has no line from your project, so it can't be replied to. | Check the **Conversation ID**. |
+| This message is on WhatsApp Business, not iMessage. | **Get** was given the **Message ID** of another channel's message. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
 | Photon can only send events to an https URL... | Self-hosted only. See [Self-hosted n8n and https](#self-hosted-n8n-and-https). |
 
 With **Settings** > **On Error** > **Continue (using error output)** or **Continue**, a failed item outputs `{ "error": "<message>" }` and the next items still run.
