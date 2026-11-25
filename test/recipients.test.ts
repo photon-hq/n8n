@@ -88,6 +88,14 @@ describe('normalizeHandle', () => {
 		expect(normalizeHandle('sms', raw)).toBe(expected);
 	});
 
+	it('drops invisible marks, Unicode dashes and a (0) trunk prefix', () => {
+		expect(normalizeHandle('sms', '\u202a+1 (415) 555-0123\u202c')).toBe('+14155550123');
+		expect(normalizeHandle('sms', '+1 415\u2011555\u20110123')).toBe('+14155550123');
+		expect(normalizeHandle('whatsapp_business', '+44 (0)7700 900123')).toBe('+447700900123');
+		// A 0 that belongs to the number stays.
+		expect(normalizeHandle('whatsapp_business', '+39 06 1234 5678')).toBe('+390612345678');
+	});
+
 	it('rejects letters and short numbers', () => {
 		expect(() => normalizeHandle('sms', '415-CALL-NOW')).toThrow(InvalidHandleError);
 		expect(() => normalizeHandle('sms', '555-0123')).toThrow(/not a valid phone number/);

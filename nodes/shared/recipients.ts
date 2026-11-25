@@ -40,19 +40,28 @@ export function toNodeOperationError(
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const E164_PATTERN = /^\+[1-9]\d{6,14}$/;
-const PHONE_PUNCTUATION = /[\s\-.()]/g;
+const PHONE_PUNCTUATION = /[\s\-.()\u2010-\u2015\u2212]/g;
+/** Invisible direction marks that phone apps add around copied numbers. */
+const INVISIBLE_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
+/** A national trunk prefix written after the country code: "+44 (0)7700 900123". */
+const TRUNK_PREFIX = /^(\+\d{1,3})\s*\(0\)/;
 
 /**
  * Normalizes a phone number to E.164 (default country US when no `+`) or lowercases an email.
  * Telegram handles pass through unchanged. Throws InvalidHandleError on invalid input.
- * - Spaces, dashes, dots and parentheses are removed.
+ * - Invisible direction marks are removed, and a "(0)" trunk prefix after the country code
+ *   ("+44 (0)7700 900123") is dropped.
+ * - Spaces, dashes (including Unicode dashes), dots and parentheses are removed.
  * - 10 digits → `+1` + digits; 11 digits starting with 1 → `+` + digits (iMessage and SMS).
  * - WhatsApp is used worldwide, so its numbers must carry a `+` and country code: a 10-digit
  *   number is as likely to be Indian as American.
  * - Emails are accepted for iMessage only.
  */
 export function normalizeHandle(platform: Platform, raw: string): string {
-	const value = String(raw ?? '').trim();
+	const value = String(raw ?? '')
+		.replace(INVISIBLE_MARKS, '')
+		.trim()
+		.replace(TRUNK_PREFIX, '$1');
 	if (platform === 'telegram') {
 		if (value === '') throw new InvalidHandleError('The recipient is empty.');
 		return value;
