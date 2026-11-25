@@ -179,3 +179,22 @@ describe('Messaging (Photon) property copies', () => {
 		}
 	});
 });
+
+describe('From', () => {
+	it('never blocks a run when Send To is an expression and From is on the automatic choice', () => {
+		const parameters = withDefaults({
+			channel: 'imessage',
+			sendTo: "={{ $json.conversationId ? 'conversation' : 'contact' }}",
+			to: '={{ $json.phone }}',
+			conversationId: '={{ $json.conversationId }}',
+			text: 'hi',
+			from: '',
+		});
+		const issues = NodeHelpers.getNodeParametersIssues(
+			properties,
+			{ parameters, typeVersion: 1, type: description.name } as never,
+			description,
+		);
+		expect(issues?.parameters?.from).toBeUndefined();
+	});
+});

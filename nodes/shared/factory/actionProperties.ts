@@ -150,7 +150,9 @@ export function buildActionProperties(
 	);
 	// Two copies of From: a reply can use the conversation's own line (the automatic '' choice,
 	// from getReplyLines), while a new conversation needs a line, so that copy offers no automatic
-	// choice and is required, and the editor flags it while it is empty.
+	// choice and the editor marks an empty value as unsupported. It is not `required`: with Send To
+	// as an expression both copies show, and a required empty From would stop every execution,
+	// replies included. A Contact or Group send without a line still fails with a clear error.
 	const lineDependsOn = options.multiChannel ? ['project', 'channel'] : ['project'];
 	properties.push({
 		displayName: 'From Name or ID',
@@ -171,7 +173,6 @@ export function buildActionProperties(
 			type: 'options',
 			typeOptions: { loadOptionsMethod: 'getLines', loadOptionsDependsOn: lineDependsOn },
 			default: '',
-			required: true,
 			description:
 				'Line or number to send from. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
 			displayOptions: {
