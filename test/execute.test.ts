@@ -130,7 +130,8 @@ describe('sendMessage', () => {
 		expect(call(calls, 'POST', '/messages')?.body).toMatchObject({ spaceId: SPACE, senderId: LINE_USER });
 		expect(calls.some((c) => c.method === 'POST' && String(c.url).endsWith('/spaces'))).toBe(false);
 		expect(out).toMatchObject({ conversationId: SPACE, channel: 'imessage', from: LINE_NUMBER });
-		expect(out.to).toBeUndefined();
+		// The people in the conversation, without the project's or other projects' lines.
+		expect(out.to).toEqual([TO]);
 	});
 
 	it('refuses to reply when the only line in the conversation is another project\'s', async () => {

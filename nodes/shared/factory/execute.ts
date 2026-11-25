@@ -1,7 +1,7 @@
 import { NodeOperationError } from 'n8n-workflow';
 import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
 import { uploadBinary } from '../attachments';
-import { asNodeError } from '../errors';
+import { asNodeError, problemCode } from '../errors';
 import { channelFor, type ChannelDefinition } from '../channels';
 import { content, buildSendBody } from '../content';
 import { itemIdempotencyKey } from '../idempotency';
@@ -9,7 +9,10 @@ import { assertSendLimits } from '../limits';
 import { SHARED_LINE } from '../pickers';
 import {
 	agentOfSpace,
+	assertRecipients,
+	lineInSpace,
 	normalizeHandle,
+	otherParticipantHandles,
 	parseHandleList,
 	resolveSender,
 	resolveSpace,
@@ -88,6 +91,9 @@ export async function executeAction(
 
 // ── Send ──────────────────────────────────────────────────────────────────────
 
+/** Meta's customer-service window for WhatsApp Business: 24 hours after the contact's last message. */
+const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 async function sendMessage(
 	ctx: IExecuteFunctions,
 	channels: ChannelDefinition[],
@@ -98,25 +104,14 @@ async function sendMessage(
 	const from = ctx.getNodeParameter('from', itemIndex, '') as string;
 	const options = ctx.getNodeParameter('options', itemIndex, {}) as IDataObject;
 
+	// 1. Where the message goes, from the parameters and reads only.
 	let channel: ChannelDefinition;
-	let spaceId: string;
-	let senderId: string;
-	let fromHandle: string | undefined;
+	let space: SpaceInfo | undefined;
 	let toHandles: string[] = [];
-
 	if (sendTo === 'conversation') {
 		const conversationId = requireString(ctx, 'conversationId', itemIndex);
-		const space = await getSpace(ctx, projectId, conversationId);
+		space = await getSpace(ctx, projectId, conversationId);
 		channel = pickChannel(ctx, channels, space.platform, itemIndex);
-		spaceId = space.id;
-		if (from && from !== SHARED_LINE) {
-			({ senderId, handle: fromHandle } = await resolveSender(ctx, projectId, channel.platform, from, {
-				spaceId: space.id,
-				itemIndex,
-			}));
-		} else {
-			({ senderId, handle: fromHandle } = await agentOfSpace(ctx, projectId, space, itemIndex));
-		}
 	} else {
 		channel = pickChannel(ctx, channels, selectedPlatform(ctx, channels, itemIndex), itemIndex);
 		if (channel.startsConversations === false) {
@@ -136,10 +131,6 @@ async function sendMessage(
 				itemIndex,
 			});
 		}
-		const raw =
-			sendTo === 'group'
-				? parseHandleList(ctx.getNodeParameter('recipients', itemIndex) as string)
-				: [ctx.getNodeParameter('to', itemIndex) as string];
 		if (sendTo === 'group' && !channel.groups) {
 			throw new NodeOperationError(
 				ctx.getNode(),
@@ -147,18 +138,92 @@ async function sendMessage(
 				{ itemIndex },
 			);
 		}
-		try {
-			toHandles = raw.map((handle) => normalizeHandle(channel.platform, handle));
-		} catch (error) {
-			throw toNodeOperationError(ctx, error, itemIndex);
+		const raw =
+			sendTo === 'group'
+				? parseHandleList(ctx.getNodeParameter('recipients', itemIndex) as string)
+				: [ctx.getNodeParameter('to', itemIndex) as string];
+		// Normalized, de-duplicated and checked against the channel's recipient rules.
+		toHandles = assertRecipients(ctx, channel.platform, raw, itemIndex);
+		if (from === SHARED_LINE && (sendTo === 'group' || toHandles.length !== 1)) {
+			throw new NodeOperationError(ctx.getNode(), "Shared lines can't send to groups.", {
+				itemIndex,
+				description: 'Get a dedicated line to send to groups.',
+			});
 		}
+	}
+
+	// 2. What the channel can carry, checked before anything is created or uploaded.
+	const replyToMessageId = (options.replyToMessageId as string) || undefined;
+	if (replyToMessageId && channel.replyTo === false) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`${channel.displayName} messages can't be sent as a reply to another message.`,
+			{ itemIndex, description: 'Remove "Reply to Message ID" from the options and send again.' },
+		);
+	}
+	const kind = ctx.getNodeParameter('contentKind', itemIndex) as string;
+	if (!channel.contentKinds.includes(kind as never)) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`${channel.displayName} can't send this kind of content.`,
+			{ itemIndex },
+		);
+	}
+	if (kind === 'voice' && replyToMessageId && (channel.voiceReplyTo ?? channel.replyTo) === false) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`${channel.displayName} can't send a voice note as a reply to another message.`,
+			{
+				itemIndex,
+				description: 'Remove "Reply to Message ID" from the options, or send the audio as Image or File.',
+			},
+		);
+	}
+	// Channels without captions get the caption as a text message right after the file.
+	const caption = ctx.getNodeParameter('caption', itemIndex, '') as string;
+	const separateCaption =
+		!channel.captions && (kind === 'file' || kind === 'album') && caption.trim() !== '';
+	const inlineCaption = channel.captions ? caption : '';
+	const sendAsFile = channel.platform === 'telegram' && options.telegramSendAsFile === true;
+	const binaryProperties =
+		kind === 'album'
+			? (ctx.getNodeParameter('albumBinaryProperties', itemIndex) as string)
+					.split(',')
+					.map((name) => name.trim())
+					.filter(Boolean)
+			: kind === 'file' || kind === 'voice'
+				? [ctx.getNodeParameter('binaryProperty', itemIndex) as string]
+				: [];
+	await assertSendLimits(ctx, channel, {
+		itemIndex,
+		kind,
+		caption: kind === 'voice' ? caption : inlineCaption,
+		binaryProperties,
+		sendAsFile,
+	});
+
+	// 3. The sending line and the conversation.
+	let spaceId: string;
+	let senderId: string;
+	let fromHandle: string | undefined;
+	let to: string[] | undefined;
+	if (space) {
+		spaceId = space.id;
+		if (from && from !== SHARED_LINE) {
+			({ senderId, handle: fromHandle } = await lineInSpace(ctx, projectId, space, from, itemIndex));
+		} else {
+			({ senderId, handle: fromHandle } = await agentOfSpace(ctx, projectId, space, itemIndex));
+		}
+		if (channel.platform === 'whatsapp_business') {
+			await assertWhatsAppWindow(ctx, projectId, space.id, senderId, itemIndex);
+		}
+		try {
+			to = await otherParticipantHandles(ctx, projectId, space, senderId);
+		} catch {
+			to = undefined;
+		}
+	} else {
 		if (from === SHARED_LINE) {
-			if (sendTo === 'group' || toHandles.length !== 1) {
-				throw new NodeOperationError(ctx.getNode(), "Shared lines can't send to groups.", {
-					itemIndex,
-					description: 'Get a dedicated line to send to groups.',
-				});
-			}
 			const line = await sharedLineFor(ctx, channel, projectId, toHandles[0], itemIndex);
 			({ senderId, handle: fromHandle } = await resolveSender(ctx, projectId, channel.platform, SHARED_LINE, {
 				handle: line,
@@ -177,37 +242,10 @@ async function sendMessage(
 			itemIndex,
 			operation: 'message.send',
 		}));
+		to = toHandles;
 	}
 
-	const replyToMessageId = (options.replyToMessageId as string) || undefined;
-	if (replyToMessageId && channel.replyTo === false) {
-		throw new NodeOperationError(
-			ctx.getNode(),
-			`${channel.displayName} messages can't be sent as a reply to another message.`,
-			{ itemIndex, description: 'Remove "Reply to Message ID" from the options and send again.' },
-		);
-	}
-
-	const kind = ctx.getNodeParameter('contentKind', itemIndex) as string;
-	if (!channel.contentKinds.includes(kind as never)) {
-		throw new NodeOperationError(
-			ctx.getNode(),
-			`${channel.displayName} can't send this kind of content.`,
-			{ itemIndex },
-		);
-	}
-	const caption = channel.captions ? (ctx.getNodeParameter('caption', itemIndex, '') as string) : '';
-	const sendAsFile = channel.platform === 'telegram' && options.telegramSendAsFile === true;
-	const binaryProperties =
-		kind === 'album'
-			? (ctx.getNodeParameter('albumBinaryProperties', itemIndex) as string)
-					.split(',')
-					.map((name) => name.trim())
-					.filter(Boolean)
-			: kind === 'file' || kind === 'voice'
-				? [ctx.getNodeParameter('binaryProperty', itemIndex) as string]
-				: [];
-	await assertSendLimits(ctx, channel, { itemIndex, kind, caption, binaryProperties, sendAsFile });
+	// 4. Upload and send.
 	const upload = async (binaryProperty: string, index: number) =>
 		await uploadBinary(ctx, {
 			projectId,
@@ -222,7 +260,7 @@ async function sendMessage(
 		body = content.text(ctx.getNodeParameter('text', itemIndex) as string, format);
 	} else if (kind === 'file') {
 		const file = await upload(binaryProperties[0], 0);
-		body = content.attachment(file.attachmentId, caption || undefined);
+		body = content.attachment(file.attachmentId, inlineCaption || undefined);
 	} else if (kind === 'voice') {
 		const file = await upload(binaryProperties[0], 0);
 		body = content.voice(file.attachmentId);
@@ -230,35 +268,102 @@ async function sendMessage(
 		const parts: IDataObject[] = [];
 		for (const [index, name] of binaryProperties.entries()) {
 			const file = await upload(name, index);
-			parts.push(content.attachment(file.attachmentId, index === 0 ? caption || undefined : undefined));
+			parts.push(content.attachment(file.attachmentId, index === 0 ? inlineCaption || undefined : undefined));
 		}
 		body = content.group(parts);
 	}
 
-	const request = buildSendBody({
-		spaceId,
-		senderId,
-		content: body,
-		parentMessageId: replyToMessageId,
-		telegram: sendAsFile ? { sendAs: 'file' } : undefined,
-	});
 	const sent = await photonRequest<PhotonMessage>(ctx, {
 		method: 'POST',
 		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
-		body: request,
+		body: buildSendBody({
+			spaceId,
+			senderId,
+			content: body,
+			parentMessageId: replyToMessageId,
+			telegram: sendAsFile ? { sendAs: 'file' } : undefined,
+		}),
 		platform: channel.platform,
 		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', 'send'),
 	});
 
-	return {
+	const result: IDataObject = {
 		messageId: sent.id,
 		conversationId: spaceId,
 		channel: channel.platform,
 		from: fromHandle,
-		to: toHandles.length ? toHandles : undefined,
+		to: to?.length ? to : undefined,
 		status: sent.status === 'dispatched' ? 'sent' : sent.status,
 		sentAt: sent.createdAt,
 	};
+
+	if (separateCaption) {
+		// Its own idempotency step, so a retry after the file went out sends only what is missing.
+		const captionSent = await photonRequest<PhotonMessage>(ctx, {
+			method: 'POST',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
+			body: buildSendBody({ spaceId, senderId, content: content.text(caption) }),
+			platform: channel.platform,
+			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.send', 'caption'),
+		});
+		result.captionMessageId = captionSent.id;
+	}
+	return result;
+}
+
+/**
+ * WhatsApp Business only delivers within 24 hours of the contact's last message, and outside it a
+ * send is accepted and fails later. Before replying in a conversation, look at the newest message
+ * the line received there: only when one is found and it is older than 24 hours is the send
+ * refused. Any doubt (the lookup fails, nothing received in the page) lets the send go ahead.
+ */
+async function assertWhatsAppWindow(
+	ctx: IExecuteFunctions,
+	projectId: string,
+	spaceId: string,
+	lineUserId: string,
+	itemIndex: number,
+): Promise<void> {
+	let messages: PhotonMessage[];
+	try {
+		const page = await photonRequest<IDataObject>(ctx, {
+			method: 'GET',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
+			qs: {
+				spaceId,
+				perspectiveUserId: lineUserId,
+				direction: 'received',
+				orderBy: 'created_at',
+				order: 'desc',
+				pageSize: 20,
+			},
+		});
+		messages = Array.isArray(page?.items) ? (page.items as PhotonMessage[]) : [];
+	} catch {
+		return;
+	}
+	// The newest received message in the page. The status is checked too, in case the direction
+	// filter is not applied, and the newest time is taken rather than trusting the page order.
+	const at = Math.max(
+		...messages
+			.filter((message) => message?.status === 'received')
+			.map((message) => Date.parse(message.createdAt))
+			.filter((time) => Number.isFinite(time)),
+	);
+	if (!Number.isFinite(at)) return;
+	const age = Date.now() - at;
+	if (age <= WHATSAPP_WINDOW_MS) return;
+	const hours = Math.floor(age / (60 * 60 * 1000));
+	const ago = hours < 48 ? `${hours} hours` : `${Math.floor(hours / 24)} days`;
+	throw new NodeOperationError(
+		ctx.getNode(),
+		`WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was ${ago} ago.`,
+		{
+			itemIndex,
+			description:
+				'Wait for the contact to message you again, then reply. Meta refuses messages sent outside this window.',
+		},
+	);
 }
 
 // ── Messages by ID ────────────────────────────────────────────────────────────
@@ -325,11 +430,28 @@ async function listMessages(
 
 async function markRead(ctx: IExecuteFunctions, projectId: string, itemIndex: number) {
 	const messageId = requireString(ctx, 'messageId', itemIndex);
-	await photonRequest(ctx, {
-		method: 'POST',
-		path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
-		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.markRead'),
-	});
+	try {
+		await photonRequest(ctx, {
+			method: 'POST',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.markRead'),
+		});
+	} catch (error) {
+		// Mark as Read is offered on iMessage only, where the one action it can't do is a group
+		// message: imessage-service answers "Read is only supported in direct iMessage conversations".
+		if (problemCode(error) === 'OPERATION_UNAVAILABLE') {
+			throw new NodeOperationError(
+				ctx.getNode(),
+				'iMessage can only mark messages as read in direct conversations, not in groups.',
+				{
+					itemIndex,
+					description:
+						'Skip Mark as Read for group messages, for example with an If node on "isGroup" from the trigger.',
+				},
+			);
+		}
+		throw error;
+	}
 	return { messageId, read: true };
 }
 
@@ -409,16 +531,28 @@ async function changeContact(
 		for (const field of ['email', 'firstName', 'lastName']) {
 			if (fields[field]) body[field] = fields[field];
 		}
-		const assignment = await photonRequest<Assignment>(ctx, {
-			method: 'POST',
-			path: base,
-			body,
-			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'contact.add'),
-		});
+		let assignment: Assignment;
+		let alreadyAdded = false;
+		try {
+			assignment = await photonRequest<Assignment>(ctx, {
+				method: 'POST',
+				path: base,
+				body,
+				idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'contact.add'),
+			});
+		} catch (error) {
+			// Already on the shared line: return that assignment, so the line number is still known.
+			if (problemCode(error) !== 'ASSIGNMENT_EXISTS') throw error;
+			const existing = await activeAssignment(ctx, base, handle).catch(() => undefined);
+			if (!existing) throw error;
+			assignment = existing;
+			alreadyAdded = true;
+		}
 		return {
 			contactId: assignment.assignmentId,
 			handle: assignment.handle,
 			lineNumber: assignment.assignedPhoneNumber,
+			alreadyAdded,
 			waitingForFirstText: (assignment.optIn?.state as string | undefined) !== 'received',
 			instructions: assignment.assignedPhoneNumber
 				? `Text ${assignment.assignedPhoneNumber} from ${assignment.handle} to start the conversation.`
@@ -426,12 +560,7 @@ async function changeContact(
 		};
 	}
 
-	const assignments = await photonPaginate<Assignment>(
-		ctx,
-		{ method: 'GET', path: base, qs: { pageSize: 100 } },
-		'assignments',
-	);
-	const match = assignments.find((assignment) => assignment.handle === handle && !assignment.releasedAt);
+	const match = await activeAssignment(ctx, base, handle);
 	if (!match) {
 		return { handle, removed: false, reason: 'This contact is not on your shared line.' };
 	}
@@ -440,6 +569,20 @@ async function changeContact(
 		path: `${base}/${encodeURIComponent(match.assignmentId)}`,
 	});
 	return { handle, removed: true, contactId: match.assignmentId };
+}
+
+/** The contact's current (not released) assignment, from the assignments list at `base`. */
+async function activeAssignment(
+	ctx: IExecuteFunctions,
+	base: string,
+	handle: string,
+): Promise<Assignment | undefined> {
+	const assignments = await photonPaginate<Assignment>(
+		ctx,
+		{ method: 'GET', path: base, qs: { pageSize: 100 } },
+		'assignments',
+	);
+	return assignments.find((assignment) => assignment.handle === handle && !assignment.releasedAt);
 }
 
 /** The shared line a contact is assigned to, from the assignments list. */
@@ -455,16 +598,11 @@ async function sharedLineFor(
 			itemIndex,
 		});
 	}
-	const assignments = await photonPaginate<Assignment>(
+	const match = await activeAssignment(
 		ctx,
-		{
-			method: 'GET',
-			path: `/v1/projects/${encodeURIComponent(projectId)}/platforms/${channel.assignmentsSegment}/assignments`,
-			qs: { pageSize: 100 },
-		},
-		'assignments',
+		`/v1/projects/${encodeURIComponent(projectId)}/platforms/${channel.assignmentsSegment}/assignments`,
+		handle,
 	);
-	const match = assignments.find((assignment) => assignment.handle === handle && !assignment.releasedAt);
 	if (!match?.assignedPhoneNumber) {
 		throw new NodeOperationError(ctx.getNode(), "This contact isn't added to your shared line yet.", {
 			itemIndex,
@@ -532,6 +670,40 @@ async function getSpace(ctx: IExecuteFunctions, projectId: string, spaceId: stri
 	});
 }
 
+/** Leaf parts of a message's content: the content itself, or the parts of a `group`. */
+function contentParts(body: IDataObject | undefined): IDataObject[] {
+	if (!body || typeof body !== 'object') return [];
+	if (body.type === 'group' && Array.isArray(body.parts)) {
+		return (body.parts as unknown[]).filter(
+			(part): part is IDataObject => typeof part === 'object' && part !== null,
+		);
+	}
+	return [body];
+}
+
+/**
+ * `text`: the text parts joined with new lines. A file with a caption and no text part (an inbound
+ * Telegram photo, for example) carries the caption in `metadata.caption.text`, so those are used
+ * when there is no text part.
+ */
+function messageText(body: IDataObject | undefined): string | undefined {
+	const parts = contentParts(body);
+	const texts = parts
+		.filter((part) => part.type === 'text' || part.type === 'text.update')
+		.map((part) => part.text)
+		.filter((text): text is string => typeof text === 'string');
+	if (texts.length) return texts.join('\n');
+	const captions = parts
+		.filter((part) => part.type === 'attachment' || part.type === 'voice')
+		.map((part) => {
+			const metadata = part.metadata as IDataObject | undefined;
+			const caption = metadata?.caption as IDataObject | undefined;
+			return caption?.text;
+		})
+		.filter((text): text is string => typeof text === 'string' && text.trim() !== '');
+	return captions.length ? captions.join('\n') : undefined;
+}
+
 function simplifyMessage(message: PhotonMessage): IDataObject {
 	const body = message.content as IDataObject;
 	return {
@@ -541,8 +713,8 @@ function simplifyMessage(message: PhotonMessage): IDataObject {
 		status: message.status === 'dispatched' ? 'sent' : message.status,
 		direction: message.status === 'received' ? 'received' : 'sent',
 		from: message.sentBy?.handle,
-		text: typeof body.text === 'string' ? body.text : undefined,
-		contentType: body.type,
+		text: messageText(body),
+		contentType: body?.type,
 		replyToMessageId: message.parentMessageId,
 		failureCode: message.failure?.code,
 		createdAt: message.createdAt,

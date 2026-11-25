@@ -27,8 +27,8 @@ Reply within 24 hours of the contact's last message: see [The 24-hour window](#t
 | Project | All | The Photon project to use. |
 | Operation | | **Send**, **Get** or **Get Many**. |
 | Send To | Send | **This Conversation** (default) replies in an existing conversation, such as the one the trigger received. **Contact** sends to one phone number. WhatsApp Business has no group messages. |
-| From | Send | The WhatsApp Business number to send from. Leave empty when replying in a conversation to use the number in it. If the list is empty, the project has no number yet: connect one in the Photon Dashboard. |
-| To | Send (Contact) | One phone number. Include the country code, for example `+447700900123`. Numbers without one are read as US numbers. |
+| From | Send | The WhatsApp Business number to send from. Leave empty when replying in a conversation to use the number in it; a number that isn't in the conversation is refused. If the list is empty, the project has no number yet: connect one in the Photon Dashboard. |
+| To | Send (Contact) | One phone number, with `+` and the country code, for example `+14155550123` or `+447700900123`. WhatsApp is used worldwide, so a number without a country code is refused rather than guessed. |
 | Conversation ID | Send (This Conversation) | Defaults to `{{ $json.conversationId }}`. |
 | Content | Send | Text. |
 | Message | Send | The text to send, up to 4096 characters after formatting. |
@@ -39,7 +39,7 @@ Reply within 24 hours of the contact's last message: see [The 24-hour window](#t
 | Return All, Limit | Get Many | Messages come back newest first. |
 | Filters | Get Many | **Conversation ID**, **Direction** (Received or Sent) and **Created After**. |
 
-Send returns `messageId`, `conversationId`, `channel` (`whatsapp_business`), `from`, `to`, `status` and `sentAt`. A `status` of `sent` means Photon accepted the message; delivery is reported later by the trigger.
+Send returns `messageId`, `conversationId`, `channel` (`whatsapp_business`), `from`, `to` (the contact, also when replying in a conversation), `status` and `sentAt`. A `status` of `sent` means Photon accepted the message; delivery is reported later by the trigger.
 
 ### WhatsApp Business Trigger
 
@@ -63,7 +63,9 @@ The **Messaging (Photon)** node and trigger also offer WhatsApp Business as a ch
 
 WhatsApp only allows messages within 24 hours of the contact's last message. This is Meta's rule for every WhatsApp Business number.
 
-There is no error when you send outside the window: Send succeeds and returns `status: sent`. Meta then refuses the message, and the trigger fires **Failed** with a `failureCode` such as `message_delivery_failed` and a `failureReason` that explains the window. To be told about these, select **Failed** in **Trigger On**.
+When you reply in a conversation (**Send To** = **This Conversation**), the node first looks up the contact's last message there. If it is older than 24 hours, the node stops with "WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was 30 hours ago." and nothing is sent. If the lookup fails or finds no message from the contact, the message is sent as usual.
+
+Sends to a **Contact** are not checked. Outside the window they succeed and return `status: sent`; Meta then refuses the message, and the trigger fires **Failed** with a `failureCode` such as `message_delivery_failed` and a `failureReason` that explains the window. To be told about these, select **Failed** in **Trigger On**.
 
 To stay inside the window, reply from a workflow started by **New Message**. To reach the contact again after 24 hours, wait for them to message you first.
 
@@ -75,6 +77,9 @@ To stay inside the window, reply from a workflow started by **New Message**. To 
 | Choose a line to send from in "From". | Pick a number in **From** when sending to a contact. |
 | WhatsApp messages can go to one person at a time. | Send one message per recipient. |
 | "name@example.com" is an email address. | WhatsApp needs a phone number with the country code. |
+| "4155550123" has no country code. WhatsApp numbers need one. | Start the number with `+` and the country code, for example `+14155550123`. |
+| WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was ... ago. | See [The 24-hour window](#the-24-hour-window). Wait for the contact to message you again. |
+| This conversation is with your line +1..., not the line in "From". | Leave **From** empty when replying, or pick the number in the conversation. |
 | WhatsApp Business can't send this kind of content. | Only text can be sent. This appears in Messaging (Photon) when the content is a file or voice note. |
 | This message is too long for this channel. | Shorten the text to 4096 characters or less. In Markdown, links count with their full address. |
 | Photon can't send messages to this conversation. | The conversation is not a WhatsApp Business chat between your number and one contact. Check the Conversation ID. |

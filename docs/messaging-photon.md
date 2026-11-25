@@ -96,7 +96,7 @@ The node has three operations: **Message** > **Send**, **Get** and **Get Many**.
 | Field | Shown when | Description |
 | --- | --- | --- |
 | **Send To** | Always | **Contact**, **Group** or **This Conversation**. Default: **This Conversation**. |
-| **From** | Always | A line of the chosen **Channel**. Required for **Contact** and **Group**. Leave empty for **This Conversation**. |
+| **From** | Always | A line of the chosen **Channel**. Required for **Contact** and **Group**. Leave empty for **This Conversation**; a line that isn't in the conversation is refused. |
 | **To** | **Send To** = **Contact** | A phone number. iMessage also takes an email address. |
 | **Recipients** | **Send To** = **Group** | Phone numbers or emails, separated by commas or new lines. Only on channels with groups. |
 | **Conversation ID** | **Send To** = **This Conversation** | Default: `{{ $json.conversationId }}`. |
@@ -104,7 +104,7 @@ The node has three operations: **Message** > **Send**, **Get** and **Get Many**.
 | **Message** | **Content** = **Text** | The text. |
 | **Input Binary Field** | **Image or File**, **Voice Note** | Binary field with the file. Default: `data`. |
 | **Input Binary Fields** | **Album** | 2 to 10 binary field names, separated by commas. |
-| **Caption** | **Image or File**, **Album** | Text under the file. Used on channels that support captions. |
+| **Caption** | **Image or File**, **Album** | Text under the file. On Telegram it is shown with the file. On iMessage and SMS, which have no captions, it is sent as a separate text message right after the file. |
 | **Options** > **Idempotency Key** | Optional | See [Retries and idempotency](imessage.md#retries-and-idempotency). |
 | **Options** > **Reply to Message ID** | Optional | Shows the message as a reply to an earlier one. |
 | **Options** > **Send as File (Telegram)** | Optional | Sends photos and videos as files, without compression. Needed for photos over 10 MB. |
@@ -125,7 +125,7 @@ Output:
 }
 ```
 
-`to` is added for **Contact** and **Group**.
+`to` lists the recipients: the **To** or **Recipients** you entered, or for **This Conversation** the other people in it (left out for groups of more than 10). When a caption went out as its own text message, `captionMessageId` is that message's ID.
 
 ### Message > Get
 

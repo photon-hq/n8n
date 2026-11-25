@@ -1,0 +1,467 @@
+import type { IBinaryData, IDataObject, IHttpRequestOptions } from 'n8n-workflow';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ALL_CHANNELS, IMESSAGE, SMS, TELEGRAM, WHATSAPP } from '../nodes/shared/channels';
+import { executeAction } from '../nodes/shared/factory/execute';
+import { clearRecipientCache, resolveSender } from '../nodes/shared/recipients';
+import { fakeContext, n8nHttpError, problem } from './photonHarness';
+
+const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';
+const SPACE = 'pho_spc_01kyx9xp00e008000000000001';
+const SPACE_2 = 'pho_spc_01kyx9xp00e008000000000002';
+const LINE_USER = 'pho_usr_01kyx9xp00e0080000000000a1';
+const HUMAN = 'pho_usr_01kyx9xp00e0080000000000b1';
+const HUMAN_2 = 'pho_usr_01kyx9xp00e0080000000000b2';
+const LINE_NUMBER = '+14155550000';
+const TO = '+14155550123';
+const MB = 1024 * 1024;
+const SENT = { id: 'pho_msg_sent', status: 'dispatched', createdAt: 'now' };
+
+type Parameters = Record<string, unknown>;
+
+/**
+ * Execute context with input items, per-item parameters and binary data. `items` holds one
+ * parameter set per input item, merged over `shared`.
+ */
+function executeContext(
+	shared: Parameters,
+	responses: unknown[],
+	extra: { items?: Parameters[]; binaries?: Record<string, Partial<IBinaryData>> } = {},
+) {
+	const items = extra.items ?? [{}];
+	const fake = fakeContext(responses);
+	const binaries = extra.binaries ?? {};
+	const assertBinaryData = vi.fn((_itemIndex: number, name: string) => {
+		const binary = binaries[name];
+		if (!binary) throw new Error(`No binary data "${name}"`);
+		return { data: '', mimeType: 'application/octet-stream', ...binary } as IBinaryData;
+	});
+	const getBinaryDataBuffer = vi.fn(async () => Buffer.from('bytes'));
+	Object.assign(fake.ctx, {
+		getInputData: () => items.map(() => ({ json: {} })),
+		continueOnFail: () => false,
+		getNodeParameter: (name: string, itemIndex: number, fallback?: unknown) => {
+			const parameters: Parameters = { project: PROJECT, resource: 'message', ...shared, ...items[itemIndex] };
+			if (name.startsWith('options.')) {
+				const options = (parameters.options ?? {}) as Parameters;
+				const key = name.slice('options.'.length);
+				return key in options ? options[key] : fallback;
+			}
+			return name in parameters ? parameters[name] : fallback;
+		},
+	});
+	Object.assign(fake.ctx.helpers, { assertBinaryData, getBinaryDataBuffer });
+	return { ...fake, getBinaryDataBuffer };
+}
+
+function writes(calls: IHttpRequestOptions[]) {
+	return calls.filter((c) => c.method !== 'GET');
+}
+
+function sends(calls: IHttpRequestOptions[]) {
+	return calls.filter((c) => c.method === 'POST' && String(c.url).endsWith('/messages'));
+}
+
+const reply = { operation: 'send', sendTo: 'conversation', conversationId: SPACE, options: {} };
+
+beforeEach(() => clearRecipientCache());
+
+describe('From in a conversation reply', () => {
+	const space = { id: SPACE, platform: 'whatsapp_business', participantIds: [HUMAN, LINE_USER] };
+	const human = { id: HUMAN, kind: 'human', handle: TO };
+	const line = { id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } };
+
+	it("names the conversation's line when From is not in the conversation, before any write", async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: 'res_other', contentKind: 'text', text: 'Hi' },
+			[space, human, line, human, line],
+		);
+		await expect(executeAction(ctx, [WHATSAPP])).rejects.toThrow(
+			`This conversation is with your line ${LINE_NUMBER}, not the line in "From".`,
+		);
+		expect(writes(calls)).toHaveLength(0);
+	});
+
+	it('sends from the From line when it is in the conversation, without creating users', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: 'res_line', contentKind: 'text', text: 'Hi' },
+			[{ ...space, platform: 'sms' }, human, line, SENT],
+		);
+		const [[out]] = await executeAction(ctx, [SMS]);
+		expect(writes(calls)).toHaveLength(1);
+		expect(sends(calls)[0].body).toMatchObject({ spaceId: SPACE, senderId: LINE_USER });
+		expect(out.json).toMatchObject({ from: LINE_NUMBER, to: [TO] });
+	});
+});
+
+describe('Telegram bot check per chat', () => {
+	it('checks the bot against every chat, not only the first item', async () => {
+		const bot = { id: LINE_USER, kind: 'agent', handle: '987', details: { resourceId: 'res_bot' } };
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: 'res_bot', contentKind: 'text', text: 'Hi' },
+			[
+				{ id: SPACE, platform: 'telegram', participantIds: [HUMAN, LINE_USER] },
+				{ id: HUMAN, kind: 'human', handle: '123' },
+				bot,
+				SENT,
+				// The second chat is with another bot.
+				{ id: SPACE_2, platform: 'telegram', participantIds: [HUMAN_2, 'pho_usr_other_bot'] },
+				{ id: HUMAN_2, kind: 'human', handle: '456' },
+				{ id: 'pho_usr_other_bot', kind: 'agent', handle: '654', details: { resourceId: 'res_other' } },
+			],
+			{ items: [{ conversationId: SPACE }, { conversationId: SPACE_2 }] },
+		);
+		await expect(executeAction(ctx, [TELEGRAM])).rejects.toThrow(
+			'This Telegram chat is not with the selected bot.',
+		);
+		expect(sends(calls)).toHaveLength(1);
+	});
+
+	it('resolveSender caches the Telegram bot per chat', async () => {
+		const { ctx, calls } = fakeContext([
+			{ id: SPACE, participantIds: [LINE_USER] },
+			{ id: LINE_USER, kind: 'agent', handle: '987', details: { resourceId: 'res_bot' } },
+			{ id: SPACE_2, participantIds: [HUMAN_2] },
+			{ id: HUMAN_2, kind: 'human', handle: '456' },
+		]);
+		await expect(
+			resolveSender(ctx as never, PROJECT, 'telegram', 'res_bot', { spaceId: SPACE }),
+		).resolves.toEqual({ senderId: LINE_USER, handle: '987' });
+		await expect(
+			resolveSender(ctx as never, PROJECT, 'telegram', 'res_bot', { spaceId: SPACE_2 }),
+		).rejects.toThrow('This Telegram chat is not with the selected bot.');
+		expect(calls.filter((c) => String(c.url).includes('/spaces/'))).toHaveLength(2);
+	});
+});
+
+describe('Captions on channels without captions', () => {
+	const conversation = [
+		{ id: SPACE, platform: 'imessage', participantIds: [HUMAN, LINE_USER] },
+		{ id: HUMAN, kind: 'human', handle: TO },
+		{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } },
+	];
+
+	it('sends the caption as a text message right after the file, with its own key', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: 'Your receipt' },
+			[...conversation, { id: 'pho_att_1' }, SENT, { id: 'pho_msg_caption', status: 'dispatched' }],
+			{ binaries: { data: { mimeType: 'image/png', bytes: 10, fileName: 'r.png' } } },
+		);
+		const [[out]] = await executeAction(ctx, ALL_CHANNELS);
+		const [file, caption] = sends(calls);
+		expect(file.body).toMatchObject({ content: { type: 'attachment', attachmentId: 'pho_att_1' } });
+		expect((file.body as IDataObject).content).not.toHaveProperty('metadata');
+		expect(caption.body).toEqual({
+			spaceId: SPACE,
+			senderId: LINE_USER,
+			content: { type: 'text', format: 'plain', text: 'Your receipt' },
+		});
+		const key = (call: IHttpRequestOptions) => (call.headers as Record<string, string>)['Idempotency-Key'];
+		expect(key(caption)).toMatch(/^n8n_/);
+		expect(key(caption)).not.toBe(key(file));
+		expect(out.json).toMatchObject({ messageId: SENT.id, captionMessageId: 'pho_msg_caption' });
+	});
+
+	it('keeps the caption on the file where the channel has captions', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, from: '', contentKind: 'file', binaryProperty: 'data', caption: 'Look' },
+			[
+				{ id: SPACE, platform: 'telegram', participantIds: [LINE_USER] },
+				{ id: LINE_USER, kind: 'agent', handle: '987', details: { resourceId: 'res_bot' } },
+				{ id: 'pho_att_1' },
+				SENT,
+			],
+			{ binaries: { data: { mimeType: 'application/pdf', bytes: 10 } } },
+		);
+		const [[out]] = await executeAction(ctx, ALL_CHANNELS);
+		expect(sends(calls)).toHaveLength(1);
+		expect(sends(calls)[0].body).toMatchObject({
+			content: { metadata: { caption: { format: 'plain', text: 'Look' } } },
+		});
+		expect(out.json.captionMessageId).toBeUndefined();
+	});
+});
+
+describe('Capability checks before any write', () => {
+	it('refuses Reply to Message ID on SMS before creating users or a conversation', async () => {
+		const { ctx, calls } = executeContext(
+			{
+				operation: 'send',
+				channel: 'sms',
+				sendTo: 'contact',
+				from: 'res_line',
+				to: TO,
+				contentKind: 'text',
+				text: 'Hi',
+				options: { replyToMessageId: 'pho_msg_1' },
+			},
+			[],
+		);
+		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
+			"SMS messages can't be sent as a reply to another message.",
+		);
+		expect(calls).toHaveLength(0);
+	});
+
+	it('checks recipients before creating the line user', async () => {
+		const { ctx, calls } = executeContext(
+			{ operation: 'send', sendTo: 'contact', from: 'res_line', to: '+447700900123', contentKind: 'text', text: 'Hi' },
+			[],
+		);
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow('SMS can only be sent to US mobile numbers.');
+		expect(calls).toHaveLength(0);
+	});
+});
+
+describe('Voice notes', () => {
+	const contactVoice = {
+		operation: 'send',
+		sendTo: 'contact',
+		from: 'res_line',
+		to: TO,
+		contentKind: 'voice',
+		binaryProperty: 'data',
+		options: {},
+	};
+
+	it('refuses an MP3 voice note on iMessage before uploading', async () => {
+		const { ctx, calls, getBinaryDataBuffer } = executeContext(contactVoice, [], {
+			binaries: { data: { mimeType: 'audio/mpeg', bytes: 1000 } },
+		});
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			'The voice note in "data" is audio/mpeg. iMessage voice notes must be M4A or CAF audio',
+		);
+		expect(calls).toHaveLength(0);
+		expect(getBinaryDataBuffer).not.toHaveBeenCalled();
+	});
+
+	it('accepts M4A on iMessage', async () => {
+		const { ctx, calls } = executeContext(
+			contactVoice,
+			[
+				{ resourceId: 'res_line', state: 'active', abilities: ['imessage'], detail: { phoneNumber: LINE_NUMBER } },
+				{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } },
+				{ id: HUMAN, kind: 'human', handle: TO },
+				{ id: SPACE },
+				{ id: 'pho_att_1' },
+				SENT,
+			],
+			{ binaries: { data: { mimeType: 'audio/x-m4a; codecs=aac', bytes: 1000 } } },
+		);
+		await executeAction(ctx, [IMESSAGE]);
+		expect(sends(calls)[0].body).toMatchObject({ content: { type: 'voice', attachmentId: 'pho_att_1' } });
+	});
+
+	it('refuses a voice note as an iMessage reply', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...contactVoice, options: { replyToMessageId: 'pho_msg_1' } },
+			[],
+			{ binaries: { data: { mimeType: 'audio/x-m4a', bytes: 1000 } } },
+		);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			"iMessage can't send a voice note as a reply to another message.",
+		);
+		expect(calls).toHaveLength(0);
+	});
+
+	it('refuses audio types SMS does not send', async () => {
+		const { ctx, calls } = executeContext(contactVoice, [], {
+			binaries: { data: { mimeType: 'audio/x-m4a', bytes: 1000 } },
+		});
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow("SMS can't send audio/x-m4a files");
+		expect(calls).toHaveLength(0);
+	});
+});
+
+describe('SMS media size', () => {
+	const file = {
+		operation: 'send',
+		sendTo: 'contact',
+		from: 'res_line',
+		to: TO,
+		contentKind: 'file',
+		binaryProperty: 'data',
+		options: {},
+	};
+
+	it('refuses more than 600 KB of media before uploading', async () => {
+		const { ctx, calls } = executeContext(file, [], {
+			binaries: { data: { mimeType: 'image/jpeg', bytes: 3 * MB } },
+		});
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow(
+			'The file in "data" is 3 MB. SMS sends up to 600 KB of media per message.',
+		);
+		expect(calls).toHaveLength(0);
+	});
+
+	it('allows exactly 600,000 bytes', async () => {
+		const { ctx } = executeContext(file, [new Error('stop after the checks')], {
+			binaries: { data: { mimeType: 'image/jpeg', bytes: 600_000 } },
+		});
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow('stop after the checks');
+	});
+});
+
+describe('WhatsApp 24-hour window', () => {
+	const responses = [
+		{ id: SPACE, platform: 'whatsapp_business', participantIds: [HUMAN, LINE_USER] },
+		{ id: HUMAN, kind: 'human', handle: TO },
+		{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } },
+	];
+	const text = { ...reply, from: '', contentKind: 'text', text: 'Hi' };
+	const received = (hoursAgo: number) => ({
+		id: 'pho_msg_in',
+		status: 'received',
+		createdAt: new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString(),
+	});
+
+	it("refuses when the contact's last message is older than 24 hours", async () => {
+		const { ctx, calls } = executeContext(text, [
+			...responses,
+			{ items: [{ id: 'pho_msg_out', status: 'delivered', createdAt: new Date().toISOString() }, received(30)] },
+		]);
+		await expect(executeAction(ctx, [WHATSAPP])).rejects.toThrow(
+			"WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was 30 hours ago.",
+		);
+		expect(writes(calls)).toHaveLength(0);
+	});
+
+	it('sends inside the window', async () => {
+		const { ctx, calls } = executeContext(text, [...responses, { items: [received(23)] }, SENT]);
+		await executeAction(ctx, [WHATSAPP]);
+		expect(sends(calls)).toHaveLength(1);
+	});
+
+	it('sends when nothing was received or the lookup fails', async () => {
+		for (const lookup of [{ items: [] }, n8nHttpError(500, problem('INTERNAL', 500))]) {
+			clearRecipientCache();
+			const { ctx, calls } = executeContext(text, [...responses, lookup, SENT]);
+			await executeAction(ctx, [WHATSAPP]);
+			expect(sends(calls)).toHaveLength(1);
+		}
+	});
+
+	it('is not checked on other channels', async () => {
+		const { ctx, calls } = executeContext(text, [
+			{ ...responses[0], platform: 'sms' },
+			responses[1],
+			responses[2],
+			SENT,
+		]);
+		await executeAction(ctx, [SMS]);
+		expect(calls.filter((c) => c.method === 'GET' && String(c.url).endsWith('/messages'))).toHaveLength(0);
+	});
+});
+
+describe('Mark as Read', () => {
+	it('explains that iMessage groups have no read receipts', async () => {
+		const { ctx } = executeContext({ operation: 'markRead', messageId: 'pho_msg_1' }, [
+			n8nHttpError(
+				422,
+				problem('OPERATION_UNAVAILABLE', 422, {
+					detail: 'Read is only supported in direct iMessage conversations',
+				}),
+			),
+		]);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			'iMessage can only mark messages as read in direct conversations, not in groups.',
+		);
+	});
+});
+
+describe('Contact > Add', () => {
+	const add = { resource: 'contact', operation: 'add', handle: TO, contactFields: {} };
+
+	it('returns the existing assignment when the contact is already added', async () => {
+		const { ctx, calls } = executeContext(add, [
+			n8nHttpError(409, problem('ASSIGNMENT_EXISTS', 409)),
+			{
+				assignments: [
+					{ assignmentId: 'asg_old', handle: TO, assignedPhoneNumber: '+1999', releasedAt: 'x' },
+					{ assignmentId: 'asg_1', handle: TO, assignedPhoneNumber: LINE_NUMBER, optIn: { state: 'received' } },
+				],
+			},
+		]);
+		const [[out]] = await executeAction(ctx, [IMESSAGE]);
+		expect(calls[1].method).toBe('GET');
+		expect(out.json).toMatchObject({
+			contactId: 'asg_1',
+			handle: TO,
+			lineNumber: LINE_NUMBER,
+			alreadyAdded: true,
+			waitingForFirstText: false,
+		});
+	});
+
+	it('marks a new contact as not already added', async () => {
+		const { ctx } = executeContext(add, [
+			{ assignmentId: 'asg_1', handle: TO, assignedPhoneNumber: LINE_NUMBER },
+		]);
+		const [[out]] = await executeAction(ctx, [IMESSAGE]);
+		expect(out.json).toMatchObject({ contactId: 'asg_1', alreadyAdded: false, waitingForFirstText: true });
+	});
+
+	it('shows a friendly message when the existing assignment cannot be found', async () => {
+		const { ctx } = executeContext(add, [
+			n8nHttpError(409, problem('ASSIGNMENT_EXISTS', 409)),
+			{ assignments: [] },
+		]);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			'This contact is already on your shared line.',
+		);
+	});
+
+	it('explains a project in dedicated iMessage mode', async () => {
+		const { ctx } = executeContext(add, [n8nHttpError(409, problem('IMESSAGE_MODE_DEDICATED', 409))]);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow(
+			'This project uses a dedicated iMessage line, so it has no shared line to add contacts to.',
+		);
+	});
+});
+
+describe('Get: text', () => {
+	const get = { operation: 'get', messageId: 'pho_msg_1' };
+	const message = (content: IDataObject) => ({
+		id: 'pho_msg_1',
+		platform: 'telegram',
+		status: 'received',
+		content,
+		space: { id: SPACE },
+		createdAt: 'now',
+	});
+
+	it('uses attachment captions when there is no text part', async () => {
+		const { ctx } = executeContext(get, [
+			message({
+				type: 'group',
+				parts: [
+					{ type: 'attachment', attachmentId: 'a1', metadata: { caption: { format: 'plain', text: 'First' } } },
+					{ type: 'attachment', attachmentId: 'a2', metadata: { caption: { format: 'plain', text: ' ' } } },
+					{ type: 'attachment', attachmentId: 'a3', metadata: { caption: { format: 'plain', text: 'Third' } } },
+				],
+			}),
+		]);
+		const [[out]] = await executeAction(ctx, [TELEGRAM]);
+		expect(out.json.text).toBe('First\nThird');
+	});
+
+	it('prefers text parts, and joins several', async () => {
+		const { ctx } = executeContext(get, [
+			message({
+				type: 'group',
+				parts: [
+					{ type: 'text', text: 'Hello' },
+					{ type: 'attachment', attachmentId: 'a1', metadata: { caption: { text: 'ignored' } } },
+					{ type: 'text', text: 'there' },
+				],
+			}),
+		]);
+		const [[out]] = await executeAction(ctx, [TELEGRAM]);
+		expect(out.json.text).toBe('Hello\nthere');
+	});
+
+	it('leaves text out for a file without a caption', async () => {
+		const { ctx } = executeContext(get, [message({ type: 'attachment', attachmentId: 'a1' })]);
+		const [[out]] = await executeAction(ctx, [TELEGRAM]);
+		expect(out.json.text).toBeUndefined();
+	});
+});

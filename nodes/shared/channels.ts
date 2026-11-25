@@ -48,6 +48,8 @@ export interface ChannelDefinition {
 	sendNotice?: string;
 	/** Whether Send message takes "Reply to Message ID" (`parentMessageId`). Defaults to true. */
 	replyTo?: boolean;
+	/** Whether a voice note can be sent as a reply (`parentMessageId`). Defaults to `replyTo`. */
+	voiceReplyTo?: boolean;
 	/**
 	 * Whether the channel can start a conversation (Send To > Contact or Group). Default true.
 	 * When false, a single-channel node offers only This Conversation, and a contact or group send
@@ -72,6 +74,14 @@ export interface ChannelLimits {
 	maxCaptionLength?: number;
 	/** Fewest and most files in one album. */
 	albumSize?: { min: number; max: number };
+	/** Most bytes of media in one message, all files together. */
+	maxMessageBytes?: number;
+	/** Media types a file or voice note can have. Anything else is refused before upload. */
+	fileMimeTypes?: string[];
+	/** Media types a voice note can have. */
+	voiceMimeTypes?: string[];
+	/** How `voiceMimeTypes` reads in an error: "M4A or CAF audio". */
+	voiceFormats?: string;
 }
 
 const DASHBOARD = 'https://app.photon.codes';
@@ -98,6 +108,13 @@ export const IMESSAGE: ChannelDefinition = {
 		url: DASHBOARD,
 	},
 	assignmentsSegment: 'imessage',
+	// imessage-service platform plugin: a voice note goes out as a native audio message, which has
+	// no reply target, and only M4A and CAF recordings are accepted (VOICE_TYPES).
+	voiceReplyTo: false,
+	limits: {
+		voiceMimeTypes: ['audio/m4a', 'audio/mp4', 'audio/x-m4a', 'audio/x-caf'],
+		voiceFormats: 'M4A or CAF audio',
+	},
 	triggerNotice:
 		'On a shared line, add your phone number with the iMessage node\'s Contact > Add operation, then text the line from your phone to test this trigger.',
 	sendNotice:
@@ -126,6 +143,30 @@ export const SMS: ChannelDefinition = {
 		'SMS goes to US numbers only. Group MMS takes up to 8 US or Canadian numbers. Most sends need an approved SMS campaign on your number.',
 	// The API rejects parentMessageId on SMS.
 	replyTo: false,
+	// telnyx-service platform plugin (smsMediaMimeTypes, prepareSmsMessage): every file, voice notes
+	// included, must be one of these types, and all media together at most 600,000 bytes.
+	limits: {
+		maxMessageBytes: 600_000,
+		fileMimeTypes: [
+			'image/jpeg',
+			'image/png',
+			'image/gif',
+			'image/bmp',
+			'image/tiff',
+			'image/webp',
+			'video/mp4',
+			'video/3gpp',
+			'video/quicktime',
+			'audio/mpeg',
+			'audio/wav',
+			'audio/amr',
+			'audio/ogg',
+			'application/pdf',
+			'text/vcard',
+			'text/calendar',
+			'text/plain',
+		],
+	},
 };
 
 /**
@@ -152,7 +193,7 @@ export const WHATSAPP: ChannelDefinition = {
 	triggerNotice:
 		'To test this trigger, send a WhatsApp message from your phone to your WhatsApp Business number.',
 	sendNotice:
-		"WhatsApp only allows messages within 24 hours of the contact's last message. Outside that window the send still succeeds here, then fails: the trigger's \"Failed\" event explains why.",
+		"WhatsApp only allows messages within 24 hours of the contact's last message. Replies in a conversation are checked first. Other sends outside the window succeed here, then fail: the trigger's \"Failed\" event explains why.",
 };
 
 const MB = 1024 * 1024;

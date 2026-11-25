@@ -102,6 +102,16 @@ describe('normalizeHandle', () => {
 		expect(() => normalizeHandle('imessage', 'not@an')).toThrow(/not a valid email/);
 	});
 
+	it('needs a country code for WhatsApp, and keeps the US default for SMS and iMessage', () => {
+		expect(() => normalizeHandle('whatsapp_business', '4155550123')).toThrow(
+			'"4155550123" has no country code. WhatsApp numbers need one.',
+		);
+		expect(() => normalizeHandle('whatsapp_business', '14155550123')).toThrow(/no country code/);
+		expect(normalizeHandle('whatsapp_business', '+91 98765 43210')).toBe('+919876543210');
+		expect(normalizeHandle('sms', '4155550123')).toBe('+14155550123');
+		expect(normalizeHandle('imessage', '4155550123')).toBe('+14155550123');
+	});
+
 	it('passes Telegram handles through', () => {
 		expect(normalizeHandle('telegram', '@SomeUser')).toBe('@SomeUser');
 	});

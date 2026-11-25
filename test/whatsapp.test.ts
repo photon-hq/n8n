@@ -154,6 +154,8 @@ describe('WhatsApp Business behaviour', () => {
 				},
 				{ id: 'pho_usr_contact', handle: '+14155550123', kind: 'human' },
 				{ id: 'pho_usr_line', handle: '+14155550100', kind: 'agent' },
+				// The 24-hour window lookup: the contact wrote a minute ago.
+				{ items: [{ id: 'pho_msg_0', status: 'received', createdAt: new Date(Date.now() - 60_000).toISOString() }] },
 				{ id: 'pho_msg_1', status: 'dispatched', createdAt: '2026-07-01T12:00:00.000Z' },
 			],
 			{
@@ -189,7 +191,16 @@ describe('WhatsApp Business behaviour', () => {
 			conversationId: 'pho_spc_1',
 			channel: 'whatsapp_business',
 			from: '+14155550100',
+			to: ['+14155550123'],
 			status: 'sent',
+		});
+		expect(calls[3].qs).toEqual({
+			spaceId: 'pho_spc_1',
+			perspectiveUserId: 'pho_usr_line',
+			direction: 'received',
+			orderBy: 'created_at',
+			order: 'desc',
+			pageSize: 20,
 		});
 	});
 
