@@ -1,14 +1,18 @@
 import { createHmac } from 'node:crypto';
 import type { IDataObject, IHookFunctions, IWebhookFunctions } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
+import { NodeHelpers, NodeOperationError } from 'n8n-workflow';
 import { describe, expect, it, vi } from 'vitest';
 import { PhotonImessageTrigger } from '../nodes/PhotonImessage/PhotonImessageTrigger.node';
 import { PhotonImessage } from '../nodes/PhotonImessage/PhotonImessage.node';
 import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
-import { ALL_CHANNELS, IMESSAGE, SMS } from '../nodes/shared/channels';
-import { handleWebhook, triggerWebhookMethods } from '../nodes/shared/factory/trigger';
+import { ALL_CHANNELS, IMESSAGE, SMS, TELEGRAM } from '../nodes/shared/channels';
+import {
+	buildTriggerProperties,
+	handleWebhook,
+	triggerWebhookMethods,
+} from '../nodes/shared/factory/trigger';
 import { SHARED_LINE } from '../nodes/shared/pickers';
-import { fakeContext } from './photonHarness';
+import { fakeContext, n8nHttpError, problem } from './photonHarness';
 
 const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';
 const SECRET_BYTES = Buffer.from('trigger-test-secret');
@@ -180,6 +184,107 @@ describe('handleWebhook', () => {
 	});
 });
 
+describe('Only These Lines filter', () => {
+	const LINE = 'pho_res_line_1';
+
+	it('keeps filtering when the selected line has no stored handle', async () => {
+		// receivedBy carries neither the handle nor the resourceId of the selected line.
+		const { ctx, json } = delivery({
+			options: { lines: [LINE] },
+			staticData: {
+				destination: {
+					id: 'dst_1',
+					signingSecret: SECRET,
+					url: 'https://n8n.example/webhook',
+					projectId: PROJECT,
+					events: ['message.received'],
+				},
+				lineHandles: [],
+			},
+		});
+		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
+		expect(json).toHaveBeenCalledWith({ received: true, skipped: 'line' });
+	});
+
+	it('runs for a message to a selected line, by handle', async () => {
+		const { ctx } = delivery({ options: { lines: [LINE] } });
+		const staticData = ctx.getWorkflowStaticData('node');
+		staticData.lineHandles = ['+14155550000'];
+		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeDefined();
+	});
+
+	it('runs for every line when no line is selected', async () => {
+		const { ctx } = delivery({ options: { lines: [] } });
+		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeDefined();
+	});
+});
+
+/** A hook context whose requests answer from `responses`, in order. */
+function hookContext(parameters: Record<string, unknown>, responses: unknown[]) {
+	const staticData: IDataObject = {};
+	const queue = [...responses];
+	const calls: Array<{ method?: string; url: string }> = [];
+	const http = vi.fn(async (_credential: string, options: { method?: string; url: string }) => {
+		calls.push({ method: options.method, url: options.url });
+		const next = queue.shift();
+		if (next === undefined) throw new Error('unexpected request');
+		if (next instanceof Error) throw next;
+		return next;
+	});
+	const ctx = {
+		getNodeParameter: (name: string, fallback?: unknown) => parameters[name] ?? fallback,
+		getNode: () => ({ name: 'Trigger' }),
+		getWorkflowStaticData: () => staticData,
+		getNodeWebhookUrl: () => 'https://n8n.example/webhook/abc',
+		getWorkflow: () => ({ id: 'wf_1', name: 'Workflow' }),
+		getCredentials: async () => ({ environment: 'staging' }),
+		helpers: { httpRequestWithAuthentication: http },
+	} as unknown as IHookFunctions;
+	return { ctx, calls, staticData };
+}
+
+describe('trigger create with Only These Lines', () => {
+	const parameters = (lines: string[]) => ({
+		project: PROJECT,
+		events: ['message.received'],
+		options: { lines },
+	});
+
+	it('resolves the selected lines before creating the webhook destination', async () => {
+		const { ctx, calls, staticData } = hookContext(parameters(['pho_res_1']), [
+			{ resourceId: 'pho_res_1', type: 'cosmos_line', detail: { phoneNumber: '+14155550000' } },
+			new Error('stop after the line lookup'),
+		]);
+		await expect(triggerWebhookMethods.default.create.call(ctx)).rejects.toThrow();
+		expect(calls[0].method).toBe('GET');
+		expect(calls[0].url).toContain('/platforms/resources/pho_res_1');
+		expect(staticData.lineHandles).toEqual(['+14155550000']);
+	});
+
+	it('fails activation, without creating a destination, when a line has no handle', async () => {
+		const { ctx, calls } = hookContext(parameters(['pho_res_1']), [
+			{ resourceId: 'pho_res_1', type: 'cosmos_line', detail: {} },
+		]);
+		const error = await triggerWebhookMethods.default.create.call(ctx).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(NodeOperationError);
+		expect((error as Error).message).toBe(
+			'The line "pho_res_1" in Only These Lines has no phone number or username yet.',
+		);
+		expect(calls).toHaveLength(1);
+	});
+
+	it('fails activation with a clear error when a selected line no longer exists', async () => {
+		const { ctx, calls } = hookContext(parameters(['pho_res_gone']), [
+			n8nHttpError(404, problem('RESOURCE_NOT_FOUND', 404)),
+		]);
+		const error = await triggerWebhookMethods.default.create.call(ctx).catch((e: unknown) => e);
+		expect((error as Error).message).toBe(
+			'The line "pho_res_gone" in Only These Lines was not found in this project.',
+		);
+		expect(calls).toHaveLength(1);
+	});
+});
+
 describe('trigger create', () => {
 	it('refuses an empty Trigger On list before calling the API', async () => {
 		const http = vi.fn();
@@ -220,5 +325,56 @@ describe('line pickers and shared lines', () => {
 
 		const sms = fakeContext([noLines], { currentParameters: { project: PROJECT, channel: 'sms' } });
 		await expect(getLines.call(sms.ctx)).rejects.toThrow(/no SMS number yet/);
+	});
+});
+
+describe('trigger properties', () => {
+	const properties = buildTriggerProperties([IMESSAGE], { multiChannel: false });
+	const notice = properties.find((property) => property.name === 'replyLoopNotice');
+
+	it.each([
+		[['message.received'], false],
+		[['message.delivered'], false],
+		[['message.failed', 'message.delivered'], false],
+		[['message.received', 'message.delivered'], true],
+		[['message.failed', 'message.received'], true],
+	])('shows the reply-loop notice for %j: %s', (events, shown) => {
+		expect(notice).toBeDefined();
+		expect(NodeHelpers.displayParameter({ events }, notice!, null, null)).toBe(shown);
+	});
+
+	it('does not promise that an auto-reply can never trigger itself', () => {
+		const options = properties.find((property) => property.name === 'options');
+		const ignoreOwn = options?.options?.find((option) => option.name === 'ignoreOwn') as
+			| { description?: string }
+			| undefined;
+		expect(ignoreOwn?.description).toMatch(/shared line are not skipped/);
+		expect(ignoreOwn?.description).toMatch(/Delivered and Failed events always run/);
+		expect(ignoreOwn?.description).not.toMatch(/never/);
+	});
+});
+
+describe('Messaging (Photon) trigger properties', () => {
+	const properties = buildTriggerProperties(ALL_CHANNELS, { multiChannel: true });
+	const notice = properties.find((property) => property.name === 'telegramNotice');
+
+	it.each([
+		[[], true],
+		[['telegram'], true],
+		[['imessage', 'telegram'], true],
+		[['imessage'], false],
+		[['imessage', 'sms'], false],
+	])('shows the Telegram group notice for Channels %j: %s', (channels, shown) => {
+		expect(notice?.type).toBe('notice');
+		expect(notice?.displayName).toMatch(/isGroup/);
+		expect(NodeHelpers.displayParameter({ channels }, notice!, null, null)).toBe(shown);
+	});
+
+	it('shows the Telegram notice on the Telegram trigger only through its own notice', () => {
+		const telegram = buildTriggerProperties([TELEGRAM], { multiChannel: false });
+		expect(telegram.find((property) => property.name === 'telegramNotice')).toBeUndefined();
+		expect(telegram.find((property) => property.name === 'setupNotice')?.displayName).toMatch(
+			/privacy mode/,
+		);
 	});
 });

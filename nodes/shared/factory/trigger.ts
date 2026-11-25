@@ -74,6 +74,19 @@ export function buildTriggerProperties(
 			],
 			default: [EVENT_TYPES.received],
 		},
+		{
+			// Shown when New Message is chosen together with Delivered or Failed: shown while
+			// "message.received" is selected, hidden while it is the only selection.
+			displayName:
+				'Delivered and Failed also run for the replies this workflow sends, and "Ignore Messages Sent by This Project" does not skip them. If this workflow replies to messages, trigger on New Message only, or check the "event" field before replying. Otherwise each reply starts the workflow again.',
+			name: 'replyLoopNotice',
+			type: 'notice',
+			default: '',
+			displayOptions: {
+				show: { events: [EVENT_TYPES.received] },
+				hide: { events: [{ _cnd: { eq: EVENT_TYPES.received } }] },
+			},
+		},
 	);
 
 	if (options.multiChannel) {
@@ -85,6 +98,17 @@ export function buildTriggerProperties(
 			default: [],
 			description: 'Only trigger for these channels. Leave empty for every channel.',
 		});
+		for (const channel of channels) {
+			if (!channel.messagingTriggerNotice) continue;
+			properties.push({
+				displayName: channel.messagingTriggerNotice,
+				name: `${channel.platform}Notice`,
+				type: 'notice',
+				default: '',
+				// Hidden only when Channels lists channels and this one is not among them.
+				displayOptions: { hide: { channels: [{ _cnd: { not: channel.platform } }] } },
+			});
+		}
 	}
 
 	const triggerOptions: INodeProperties[] = [
@@ -94,7 +118,7 @@ export function buildTriggerProperties(
 			type: 'boolean',
 			default: true,
 			description:
-				'Whether to skip messages your own lines sent, so an auto-reply can never trigger itself',
+				"Whether to skip New Message events for messages sent by this project's dedicated lines. Messages sent from a shared line are not skipped, and Delivered and Failed events always run.",
 		},
 		{
 			displayName: 'Include Raw Event',
@@ -141,8 +165,10 @@ export const triggerWebhookMethods = {
 			if (!Array.isArray(events) || events.length === 0) {
 				throw new NodeOperationError(this.getNode(), 'Choose at least one event in Trigger On.');
 			}
-			await createDestination(this, { projectId, events });
+			// Resolve "Only These Lines" first, so a line that can't be resolved fails activation
+			// before a webhook destination is created.
 			await storeLineHandles(this, projectId);
+			await createDestination(this, { projectId, events });
 			return true;
 		},
 		async delete(this: IHookFunctions): Promise<boolean> {
@@ -225,8 +251,11 @@ export async function handleWebhook(
 		return skip('own message');
 	}
 	const output = flattenEvent(event, { includeRaw: options.includeRaw === true });
-	const lineHandles = (staticData[LINE_HANDLES_KEY] as string[] | undefined) ?? [];
-	if (lineHandles.length) {
+	const lines = selectedLines(options);
+	// Gate on the selection, not on the stored handles: an empty handle list must never turn the
+	// filter off.
+	if (lines.length) {
+		const lineHandles = (staticData[LINE_HANDLES_KEY] as string[] | undefined) ?? [];
 		// The line is the recipient of a received message, and the sender of a sent one.
 		const received = event.type === EVENT_TYPES.received;
 		const line = received ? output.to : output.from;
@@ -234,27 +263,62 @@ export async function handleWebhook(
 		// line user's details.resourceId (set for every dedicated line) is matched too.
 		const lineUser = (received ? object.receivedBy : object.sentBy) as IDataObject | undefined;
 		const resourceId = (lineUser?.details as IDataObject | undefined)?.resourceId;
-		const lines = (options.lines as string[] | undefined) ?? [];
 		const byResource = typeof resourceId === 'string' && lines.includes(resourceId);
-		if (!lineHandles.includes(String(line)) && !byResource) return skip('line');
+		const byHandle = typeof line === 'string' && lineHandles.includes(line);
+		if (!byHandle && !byResource) return skip('line');
 	}
 
 	return { workflowData: [ctx.helpers.returnJsonArray([output])] };
 }
 
-/** Resolves "Only These Lines" (resource IDs) to handles once, when the trigger activates. */
+/** The "Only These Lines" selection (line resource IDs). Empty means every line. */
+function selectedLines(options: IDataObject): string[] {
+	const lines = options.lines;
+	if (!Array.isArray(lines)) return [];
+	return lines.filter((line): line is string => typeof line === 'string' && line !== '');
+}
+
+/**
+ * Resolves "Only These Lines" (resource IDs) to handles once, when the trigger activates.
+ * A selected line that can't be resolved to a handle fails activation, so the filter never
+ * silently matches fewer lines than were chosen.
+ */
 async function storeLineHandles(ctx: IHookFunctions, projectId: string): Promise<void> {
 	const staticData = ctx.getWorkflowStaticData('node');
 	const options = ctx.getNodeParameter('options', {}) as IDataObject;
-	const lines = (options.lines as string[] | undefined) ?? [];
+	const lines = selectedLines(options);
 	const handles: string[] = [];
 	for (const resourceId of lines) {
-		const resource = await photonRequest<PhotonResource>(ctx, {
-			method: 'GET',
-			path: `/v1/projects/${encodeURIComponent(projectId)}/platforms/resources/${encodeURIComponent(resourceId)}`,
-		});
-		const handle = resourceHandle(resource);
-		if (handle) handles.push(handle);
+		let resource: PhotonResource | undefined;
+		try {
+			resource = await photonRequest<PhotonResource>(ctx, {
+				method: 'GET',
+				path: `/v1/projects/${encodeURIComponent(projectId)}/platforms/resources/${encodeURIComponent(resourceId)}`,
+			});
+		} catch (error) {
+			// Other failures (sign-in, network) already explain themselves.
+			if ((error as { httpCode?: unknown }).httpCode !== '404') throw error;
+			throw new NodeOperationError(
+				ctx.getNode(),
+				`The line "${resourceId}" in Only These Lines was not found in this project.`,
+				{
+					description:
+						'Choose the line again from the list, or remove it from Only These Lines, then activate the trigger again.',
+				},
+			);
+		}
+		const handle = resource ? resourceHandle(resource) : undefined;
+		if (!handle) {
+			throw new NodeOperationError(
+				ctx.getNode(),
+				`The line "${resourceId}" in Only These Lines has no phone number or username yet.`,
+				{
+					description:
+						'Check the line in the Photon Dashboard, or remove it from Only These Lines and activate the trigger again.',
+				},
+			);
+		}
+		handles.push(handle);
 	}
 	staticData[LINE_HANDLES_KEY] = handles;
 }
