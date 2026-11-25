@@ -461,13 +461,45 @@ export async function createDestination(
  * key), and n8n also runs this hook after a failed activation, so a copy on another instance must
  * not delete the original's live destination. A stored destination for another URL is forgotten,
  * not deleted; the create-time cleanup (isStaleOwnDestination) removes it when that is safe.
+ * Without a stored destination for the current URL, this instance's destinations for exactly that
+ * URL are deleted instead (see deleteUnsavedDestination).
  */
 export async function deleteDestination(ctx: IHookFunctions): Promise<boolean> {
 	const staticData = ctx.getWorkflowStaticData('node');
 	const stored = getStoredDestination(staticData);
-	if (stored && stored.url === ctx.getNodeWebhookUrl('default')) {
+	const url = ctx.getNodeWebhookUrl('default');
+	if (stored && stored.url === url) {
 		await deleteRemote(ctx, stored.projectId, stored.id);
+	} else if (url) {
+		await deleteUnsavedDestination(ctx, url);
 	}
 	delete staticData[STORED_DESTINATION_KEY];
 	return true;
+}
+
+/**
+ * After a failed activation n8n runs the delete hook with the static data saved before it, so a
+ * destination created during that activation isn't stored. Deletes this instance's destinations
+ * for exactly this node's current URL in the node's project, which only this node can own.
+ * Best effort: a failure leaves an orphan, which the next activation's cleanup removes.
+ */
+async function deleteUnsavedDestination(ctx: IHookFunctions, url: string): Promise<void> {
+	const tag = instanceTag(ctx);
+	if (tag === undefined) return;
+	try {
+		const projectId = String(ctx.getNodeParameter('project', '') ?? '');
+		if (!projectId) return;
+		const candidates = await photonPaginate<RemoteDestination>(
+			ctx,
+			{ method: 'GET', path: destinationsPath(projectId), qs: { pageSize: 100 } },
+			'destinations',
+		);
+		for (const remote of candidates) {
+			if (remote.url === url && remote.name.startsWith(taggedNamePrefix(tag))) {
+				await deleteRemote(ctx, projectId, remote.destinationId);
+			}
+		}
+	} catch {
+		// Best effort, see above.
+	}
 }

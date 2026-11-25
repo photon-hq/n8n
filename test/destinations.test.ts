@@ -58,6 +58,7 @@ function makeCtx(
 			active: true,
 		})),
 		getNode: vi.fn(() => node),
+		getNodeParameter: vi.fn((name: string) => (name === 'project' ? PROJECT : undefined)),
 	};
 	return { ctx: ctx as unknown as IHookFunctions, staticData };
 }
@@ -402,10 +403,24 @@ describe('deleteDestination', () => {
 		expect(staticData.destination).toEqual(stored());
 	});
 
-	it('is a no-op without stored data', async () => {
+	it('without stored data, deletes only this instance\'s destination for exactly this URL', async () => {
+		// A failed activation: n8n runs delete with static data saved before the destination existed.
 		const { ctx } = makeCtx();
+		paginate.mockResolvedValueOnce([
+			remote('d_ours', URL_PROD),
+			remote('d_other_instance', URL_PROD, OTHER_INSTANCE_NAME),
+			remote('d_test', URL_TEST),
+		]);
 		expect(await deleteDestination(ctx)).toBe(true);
-		expect(request).not.toHaveBeenCalled();
+		expect(calls('DELETE').map((call) => call.path)).toEqual([
+			`/v1/projects/${PROJECT}/webhooks/destinations/d_ours`,
+		]);
+	});
+
+	it('never fails deactivation when the cleanup lookup fails', async () => {
+		const { ctx } = makeCtx();
+		paginate.mockRejectedValueOnce(httpError(500));
+		expect(await deleteDestination(ctx)).toBe(true);
 	});
 });
 
