@@ -37,7 +37,8 @@ export class PhotonImessage implements INodeType {
 	methods = {
 		loadOptions: {
 			getProjects,
-			getLines: makeGetLines(IMESSAGE.platform, IMESSAGE.emptyState, {
+			getLines: makeGetLines(IMESSAGE.platform, IMESSAGE.emptyState, { sharedLine: true }),
+			getReplyLines: makeGetLines(IMESSAGE.platform, IMESSAGE.emptyState, {
 				sharedLine: true,
 				conversationLine: true,
 			}),

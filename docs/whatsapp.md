@@ -13,7 +13,7 @@ The **WhatsApp Business** node and the **WhatsApp Business Trigger** connect n8n
 1. **Connect.** Add a **WhatsApp Business Trigger** to a new workflow. Under **Credential to connect with**, create a **Photon OAuth2 API** credential, keep **Environment** on Production, and click **Connect**. Sign in to Photon and allow access.
 2. **Pick a project.** In **Project**, choose the Photon project that has your WhatsApp Business number.
 3. **Set up the trigger.** **Trigger On** is already set to **New Message**. Click **Listen for test event**, then send a WhatsApp message from your phone to your WhatsApp Business number. The trigger outputs one item with `conversationId`, `messageId`, `from`, `to` and `text`.
-4. **Reply in this conversation.** Add a **WhatsApp Business** node after the trigger. Keep **Resource** on Message, **Operation** on Send and **Send To** on **This Conversation**. **Conversation ID** already reads `{{ $json.conversationId }}` from the trigger. Leave **From** empty: the reply goes out from the number that received the message. Type a **Message** and click **Test step**. The reply arrives on your phone.
+4. **Reply in this conversation.** Add a **WhatsApp Business** node after the trigger. Keep **Resource** on Message, **Operation** on Send and **Send To** on **This Conversation**. **Conversation ID** already reads `{{ $json.conversationId }}` from the trigger. Leave **From** on **Line in the Conversation (Automatic)**: the reply goes out from the number that received the message. Type a **Message** and click **Test step**. The reply arrives on your phone.
 5. **Go live.** Save and activate the workflow. Every new message to your number now runs it.
 
 Reply within 24 hours of the contact's last message: see [The 24-hour window](#the-24-hour-window).
@@ -81,7 +81,7 @@ To stay inside the window, reply from a workflow started by **New Message**. To 
 | "name@example.com" is an email address. | WhatsApp needs a phone number with the country code. |
 | "4155550123" has no country code. WhatsApp numbers need one. | Start the number with `+` and the country code, for example `+14155550123`. |
 | WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was ... ago. | See [The 24-hour window](#the-24-hour-window). Wait for the contact to message you again. |
-| This conversation is with your line +1..., not the line in "From". | Leave **From** empty when replying, or pick the number in the conversation. |
+| This conversation is with your line +1..., not the line in "From". | Leave **From** on **Line in the Conversation (Automatic)** when replying, or pick the number in the conversation. |
 | WhatsApp Business can't send this kind of content. | Only text can be sent. This appears in Messaging (Photon) when a reply in a WhatsApp conversation is a file or voice note. |
 | This message is too long for this channel. | Shorten the text to 4096 characters or less. In Markdown, links count with their full address. |
 | Photon can't send messages to this conversation. | The conversation is not a WhatsApp Business chat between your number and one contact. Check the Conversation ID. |

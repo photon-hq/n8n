@@ -73,7 +73,7 @@ On self-hosted n8n, community nodes only show up as tools when `N8N_COMMUNITY_PA
 2. **Resource**: **Message**. **Operation**: **Send**.
 3. **Send To**: **This Conversation**.
 4. **Conversation ID**: `{{ $('Messaging (Photon) Trigger').item.json.conversationId }}`.
-5. Leave **From** empty.
+5. Leave **From** on **Line in the Conversation (Automatic)**.
 6. **Message**: `{{ $json.output }}`.
 
 You don't set **Channel** or **From**. The reply goes out on the channel and line the message came in on. Activate the workflow.
@@ -83,7 +83,7 @@ You don't set **Channel** or **From**. The reply goes out on the channel and lin
 With **Send To** = **This Conversation**, the node looks up the conversation:
 
 - **Channel**: the conversation's channel. The **Channel** field is ignored.
-- **From**: your project's line in the conversation, the one that received the message. This works for shared and dedicated lines. Leave **From** empty.
+- **From**: your project's line in the conversation, the one that received the message. This works for shared and dedicated lines. Leave **From** on **Line in the Conversation (Automatic)**.
 
 So one Send node answers every channel. A WhatsApp message gets a WhatsApp reply from the same WhatsApp number. A Telegram message gets a reply from the same bot.
 

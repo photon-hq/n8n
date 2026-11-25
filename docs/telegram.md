@@ -80,7 +80,7 @@ bots.
    `{{ $json.conversationId }}`, the chat the trigger received.
 4. Type a **Message** and run the node.
 
-Leave **From** empty to reply with the bot that received the message.
+Leave **From** on **Line in the Conversation (Automatic)** to reply with the bot that received the message.
 
 ## Fields
 
@@ -166,7 +166,7 @@ for a Telegram rich message, which is how text is sent.
 | This project has no Telegram bot yet. | No bot is connected to the project. Connect one in the Photon Dashboard under **Platforms > Telegram**. |
 | Telegram bots can only reply in chats people started with the bot. | A send to a contact, for example from Messaging (Photon). Reply in a conversation the trigger received instead. |
 | Telegram bots can only send to private chats. | A reply in a group or topic. Check `isGroup` in the trigger output and only reply to private chats. |
-| This Telegram chat is not with the selected bot. | **From** names a different bot from the one in the chat. Leave **From** empty, or pick the bot that received the message. |
+| This Telegram chat is not with the selected bot. | **From** names a different bot from the one in the chat. Leave **From** on **Line in the Conversation (Automatic)**, or pick the bot that received the message. |
 | The caption is N characters long. Telegram allows up to 1024. | Shorten the caption, or send the rest as a text message. |
 | Voice notes can't have a caption. | Send the text as a separate message. |
 | An album needs 2 to 10 files. | List between two and ten binary fields. |

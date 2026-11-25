@@ -12,16 +12,29 @@ import { buildActionProperties } from '../shared/factory/actionProperties';
 import { executeAction } from '../shared/factory/execute';
 import { getProjects, makeGetLines } from '../shared/pickers';
 
-async function getLines(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
-	const platform = this.getCurrentNodeParameter('channel') as string;
+async function linesOfChannel(
+	ctx: ILoadOptionsFunctions,
+	conversationLine: boolean,
+): Promise<INodePropertyOptions[]> {
+	const platform = ctx.getCurrentNodeParameter('channel') as string;
 	const channel = channelFor(platform);
 	if (!channel) {
-		throw new NodeOperationError(this.getNode(), 'Choose a channel first.');
+		throw new NodeOperationError(ctx.getNode(), 'Choose a channel first.');
 	}
 	return await makeGetLines(channel.platform, channel.emptyState, {
 		sharedLine: Boolean(channel.assignmentsSegment),
-		conversationLine: true,
-	}).call(this);
+		conversationLine,
+	}).call(ctx);
+}
+
+/** From for Contact and Group: the chosen channel's lines. */
+async function getLines(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+	return await linesOfChannel(this, false);
+}
+
+/** From for This Conversation: the conversation's own line first, then the chosen channel's lines. */
+async function getReplyLines(this: ILoadOptionsFunctions): Promise<INodePropertyOptions[]> {
+	return await linesOfChannel(this, true);
 }
 
 export class PhotonMessaging implements INodeType {
@@ -57,7 +70,7 @@ export class PhotonMessaging implements INodeType {
 		),
 	};
 
-	methods = { loadOptions: { getProjects, getLines } };
+	methods = { loadOptions: { getProjects, getLines, getReplyLines } };
 
 	async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
 		return await executeAction(this, ALL_CHANNELS);

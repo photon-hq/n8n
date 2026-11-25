@@ -61,7 +61,7 @@ Reply to every iMessage your line receives:
 1. Add **iMessage Trigger**. Pick the credential and your project.
 2. Add your own number as a contact: an **iMessage** node with **Contact** > **Add**. Run it once. The output's `lineNumber` is the number to text.
 3. On the trigger, click **Listen for test event**. Text `lineNumber` from your phone.
-4. Add an **iMessage** node after the trigger: **Message** > **Send**, **Send To**: **This Conversation**, and a **Message**. Leave **From** empty.
+4. Add an **iMessage** node after the trigger: **Message** > **Send**, **Send To**: **This Conversation**, and a **Message**. Leave **From** on **Line in the Conversation (Automatic)**.
 5. Run it. The reply arrives on your phone. Activate the workflow.
 
 Shared lines can only reply to contacts who texted first, in direct chats. To start conversations or message groups, get a dedicated line (business plan).

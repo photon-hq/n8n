@@ -114,7 +114,7 @@ If nothing arrives, check that you texted from the same number you added in step
 2. Keep **Resource** on **Message** and **Operation** on **Send**.
 3. Pick your project.
 4. Set **Send To** to **This Conversation**. **Conversation ID** is already `{{ $json.conversationId }}`.
-5. Leave **From** empty. The reply then goes out from the line that received the message.
+5. Leave **From** on **Line in the Conversation (Automatic)**. The reply then goes out from the line that received the message.
 6. Set **Message**, for example `Thanks, we got your message: {{ $json.text }}`.
 7. Click **Execute step**. The reply arrives on your phone.
 
@@ -167,7 +167,7 @@ Sends a message, or replies in a conversation.
 | Field | Shown when | Description |
 | --- | --- | --- |
 | **Send To** | Always | **Contact**, **Group** or **This Conversation**. Default: **This Conversation**. |
-| **From** | Always | **Shared Line (Automatic)**, or one of your dedicated lines. Required for **Contact** and **Group**. Leave empty for **This Conversation**: the conversation's line is used. A line that isn't in the conversation is refused, and the error names the conversation's line. |
+| **From** | Always | For **Contact** and **Group** (required): **Shared Line (Automatic)**, or one of your dedicated lines. For **This Conversation**: **Line in the Conversation (Automatic)** (the default) uses the conversation's line. A line that isn't in the conversation is refused, and the error names the conversation's line. |
 | **To** | **Send To** = **Contact** | A phone number or an email address. |
 | **Recipients** | **Send To** = **Group** | Phone numbers or emails, separated by commas or new lines. Dedicated lines only. |
 | **Conversation ID** | **Send To** = **This Conversation** | Default: `{{ $json.conversationId }}`. |
@@ -426,7 +426,7 @@ The node also checks some things before it calls Photon:
 | "..." is not a valid phone number. | Use the international format, for example `+14155550123`. |
 | This conversation is on WhatsApp. Use the WhatsApp node or Messaging (Photon) to reply. | The conversation came from another channel's trigger. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
 | This conversation has no line from your project, so it can't be replied to. | Check the **Conversation ID**. |
-| This conversation is with your line +1..., not the line in "From". | Leave **From** empty to reply from the conversation's line, or pick that line. |
+| This conversation is with your line +1..., not the line in "From". | Leave **From** on **Line in the Conversation (Automatic)** to reply from the conversation's line, or pick that line. |
 | The voice note in "data" is audio/mpeg. iMessage voice notes must be M4A or CAF audio... | Convert the audio to M4A, or send it as **Image or File**. |
 | iMessage can't send a voice note as a reply to another message. | Remove **Reply to Message ID**, or send the audio as **Image or File**. |
 | iMessage can only mark messages as read in direct conversations, not in groups. | Skip **Mark as Read** for group messages (`isGroup` is `true`). |

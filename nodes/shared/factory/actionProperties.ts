@@ -148,19 +148,37 @@ export function buildActionProperties(
 			(subset) => ({ options: sendToOptions(subset) }),
 		),
 	);
+	// Two copies of From: a reply can use the conversation's own line (the automatic '' choice,
+	// from getReplyLines), while a new conversation needs a line, so that copy offers no automatic
+	// choice and is required, and the editor flags it while it is empty.
+	const lineDependsOn = options.multiChannel ? ['project', 'channel'] : ['project'];
 	properties.push({
 		displayName: 'From Name or ID',
 		name: 'from',
 		type: 'options',
-		typeOptions: {
-			loadOptionsMethod: 'getLines',
-			loadOptionsDependsOn: options.multiChannel ? ['project', 'channel'] : ['project'],
-		},
+		typeOptions: { loadOptionsMethod: 'getReplyLines', loadOptionsDependsOn: lineDependsOn },
 		default: '',
 		description:
-			'Line or number to send from. Leave empty when replying in a conversation to use its line. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
-		displayOptions: { show: { resource: ['message'], operation: ['send'] } },
+			'Line or number to reply from. Keep "Line in the Conversation (Automatic)" to use the conversation\'s own line. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+		displayOptions: {
+			show: { resource: ['message'], operation: ['send'], sendTo: ['conversation'] },
+		},
 	});
+	if (startsConversations) {
+		properties.push({
+			displayName: 'From Name or ID',
+			name: 'from',
+			type: 'options',
+			typeOptions: { loadOptionsMethod: 'getLines', loadOptionsDependsOn: lineDependsOn },
+			default: '',
+			required: true,
+			description:
+				'Line or number to send from. Choose from the list, or specify an ID using an <a href="https://docs.n8n.io/code/expressions/">expression</a>.',
+			displayOptions: {
+				show: { resource: ['message'], operation: ['send'], sendTo: ['contact', 'group'] },
+			},
+		});
+	}
 	if (startsConversations) {
 		properties.push({
 			displayName: 'To',

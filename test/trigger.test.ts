@@ -350,19 +350,33 @@ describe('line pickers and shared lines', () => {
 	});
 
 	it('the iMessage action offers the shared line when there is no dedicated line', async () => {
-		const { ctx } = fakeContext([noLines], { currentParameters: { project: PROJECT } });
-		const getLines = new PhotonImessage().methods.loadOptions.getLines;
-		const options = await getLines.call(ctx);
+		const { loadOptions } = new PhotonImessage().methods;
+		const reply = fakeContext([noLines], { currentParameters: { project: PROJECT } });
+		const options = await loadOptions.getReplyLines.call(reply.ctx);
 		expect(options.map((option) => option.value)).toEqual(['', SHARED_LINE]);
 		expect(options[0].name).toBe('Line in the Conversation (Automatic)');
+		// A new conversation needs a line: no automatic choice there.
+		const contact = fakeContext([noLines], { currentParameters: { project: PROJECT } });
+		expect((await loadOptions.getLines.call(contact.ctx)).map((option) => option.value)).toEqual([
+			SHARED_LINE,
+		]);
 	});
 
 	it('Messaging (Photon) offers the shared line for iMessage only', async () => {
-		const getLines = new PhotonMessaging().methods.loadOptions.getLines;
+		const { getLines, getReplyLines } = new PhotonMessaging().methods.loadOptions;
 		const imessage = fakeContext([noLines], {
 			currentParameters: { project: PROJECT, channel: 'imessage' },
 		});
-		expect((await getLines.call(imessage.ctx)).map((option) => option.value)).toEqual(['', SHARED_LINE]);
+		expect((await getReplyLines.call(imessage.ctx)).map((option) => option.value)).toEqual([
+			'',
+			SHARED_LINE,
+		]);
+		const imessageContact = fakeContext([noLines], {
+			currentParameters: { project: PROJECT, channel: 'imessage' },
+		});
+		expect((await getLines.call(imessageContact.ctx)).map((option) => option.value)).toEqual([
+			SHARED_LINE,
+		]);
 
 		const sms = fakeContext([noLines], { currentParameters: { project: PROJECT, channel: 'sms' } });
 		await expect(getLines.call(sms.ctx)).rejects.toThrow(/no SMS number yet/);
