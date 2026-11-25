@@ -18,9 +18,17 @@ export class PhotonTelegram implements INodeType {
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
-		description: 'Send and receive Telegram bot messages through Photon',
+		description:
+			'Send and receive Telegram bot messages through Photon. No bot token in n8n, several workflows can share one bot, and one trigger covers Telegram, iMessage, WhatsApp and SMS.',
 		defaults: { name: 'Telegram (Photon)' },
-		usableAsTool: true,
+		// The description an AI agent's tool starts from when Tool Description is "Set Manually".
+		// With "Set Automatically" n8n uses the operation's action: see actionProperties.ts.
+		usableAsTool: {
+			replacements: {
+				description:
+					"Sends and reads Telegram messages from a bot through Photon. The bot can only reply: use the conversationId of a private chat someone started with the bot. Edit and Delete take the messageId of a message the bot sent. Telegram can't delete messages older than 48 hours.",
+			},
+		},
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'photonOAuth2Api', required: true }],

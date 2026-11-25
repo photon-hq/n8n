@@ -80,10 +80,11 @@ To stay inside the window, reply from a workflow started by **New Message**. To 
 | "4155550123" has no country code. WhatsApp numbers need one. | Start the number with `+` and the country code, for example `+14155550123`. |
 | WhatsApp only allows messages within 24 hours of the contact's last message. Their last message here was ... ago. | See [The 24-hour window](#the-24-hour-window). Wait for the contact to message you again. |
 | This conversation is with your line +1..., not the line in "From". | Leave **From** empty when replying, or pick the number in the conversation. |
-| WhatsApp Business can't send this kind of content. | Only text can be sent. This appears in Messaging (Photon) when the content is a file or voice note. |
+| WhatsApp Business can't send this kind of content. | Only text can be sent. This appears in Messaging (Photon) when a reply in a WhatsApp conversation is a file or voice note. |
 | This message is too long for this channel. | Shorten the text to 4096 characters or less. In Markdown, links count with their full address. |
 | Photon can't send messages to this conversation. | The conversation is not a WhatsApp Business chat between your number and one contact. Check the Conversation ID. |
 | This conversation is on iMessage. Use the iMessage node or Messaging (Photon) to reply. | The Conversation ID belongs to another channel. Use that channel's node or Messaging (Photon). |
+| This message is on iMessage, not WhatsApp Business. | Get was given the Message ID of another channel's message. Use that channel's node or Messaging (Photon). |
 | An error that says the sender is not authorized | Meta access for the number was removed or the number left the project. Reconnect the WhatsApp Business account in the Photon Dashboard. |
 
 ### Failure codes in the trigger

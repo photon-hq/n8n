@@ -424,6 +424,7 @@ The node also checks some things before it calls Photon:
 | The voice note in "data" is audio/mpeg. iMessage voice notes must be M4A or CAF audio... | Convert the audio to M4A, or send it as **Image or File**. |
 | iMessage can't send a voice note as a reply to another message. | Remove **Reply to Message ID**, or send the audio as **Image or File**. |
 | iMessage can only mark messages as read in direct conversations, not in groups. | Skip **Mark as Read** for group messages (`isGroup` is `true`). |
+| This message is on WhatsApp Business, not iMessage. | **Get** was given the **Message ID** of another channel's message. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
 | Photon can only send events to an https URL... | Self-hosted only. See [Self-hosted n8n and https](#self-hosted-n8n-and-https). |
 
 With **Settings** > **On Error** > **Continue (using error output)** or **Continue**, a failed item outputs `{ "error": "<message>" }` and the next items still run.

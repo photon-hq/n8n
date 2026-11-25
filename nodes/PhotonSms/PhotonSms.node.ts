@@ -18,9 +18,17 @@ export class PhotonSms implements INodeType {
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
-		description: 'Send and receive SMS and MMS through Photon',
+		description:
+			'Send and receive SMS and MMS through Photon. One account and one trigger for SMS, iMessage, WhatsApp and Telegram, so a failed iMessage can fall back to SMS.',
 		defaults: { name: 'SMS' },
-		usableAsTool: true,
+		// The description an AI agent's tool starts from when Tool Description is "Set Manually".
+		// With "Set Automatically" n8n uses the operation's action: see actionProperties.ts.
+		usableAsTool: {
+			replacements: {
+				description:
+					'Sends and reads SMS and MMS through Photon. To answer someone, reply in the conversation they wrote from, using its conversationId. To start a conversation, use a US phone number in international format, such as +14155550123.',
+			},
+		},
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'photonOAuth2Api', required: true }],

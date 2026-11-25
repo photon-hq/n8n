@@ -86,7 +86,7 @@ describe('TELEGRAM definition', () => {
 			'Telegram bots can only message people who have started a chat with the bot.',
 		);
 		expect(TELEGRAM.emptyState.message).toContain('Connect one in the Photon Dashboard');
-		expect(TELEGRAM.emptyState.url).toMatch(/^https:\/\/app\.photon\.codes/);
+		expect(TELEGRAM.emptyState.url).toBe('https://app.photon.codes/project/platforms/telegram');
 	});
 
 	it('carries the Telegram limits', () => {
@@ -115,6 +115,21 @@ describe('Telegram node description', () => {
 		expect(description.name).toBe('photonTelegram');
 		expect(new PhotonTelegramTrigger().description.name).toBe('photonTelegramTrigger');
 		expect(description.icon).toBe('file:telegram.svg');
+	});
+
+	it("says why to pick it over n8n's built-in Telegram node", () => {
+		expect(description.description).toMatch(/No bot token in n8n/);
+		expect(description.description).toMatch(/one trigger covers Telegram, iMessage, WhatsApp and SMS/);
+	});
+
+	it('offers Text Format on Edit, as on Send', () => {
+		const editOptions = properties.find(
+			(candidate) =>
+				candidate.name === 'options' && candidate.displayOptions?.show?.operation?.includes('edit'),
+		);
+		expect(optionValues(editOptions)).toEqual(['textFormat']);
+		const textFormat = (editOptions?.options as INodeProperties[])[0];
+		expect(optionValues(textFormat)).toEqual(['plain', 'markdown']);
 	});
 
 	it('only replies in this conversation', () => {
@@ -169,7 +184,13 @@ describe('Messaging (Photon) lists Telegram', () => {
 		expect(optionValues(property(action, 'channel'))).toContain('telegram');
 		// iMessage can start conversations, so Contact stays.
 		expect(optionValues(property(action, 'sendTo'))).toContain('contact');
-		expect(optionValues(property(action, 'contentKind'))).toContain('album');
+		// A reply can be on Telegram, so replying offers albums.
+		const replyContent = action.find(
+			(candidate) =>
+				candidate.name === 'contentKind' &&
+				candidate.displayOptions?.show?.sendTo?.includes('conversation'),
+		);
+		expect(optionValues(replyContent)).toContain('album');
 		const trigger = new PhotonMessagingTrigger().description.properties;
 		expect(optionValues(property(trigger, 'channels'))).toContain('telegram');
 	});

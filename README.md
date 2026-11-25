@@ -13,7 +13,7 @@ Send and receive iMessage, WhatsApp, SMS and Telegram messages in n8n. Add the *
 | **Telegram**, **Telegram Trigger** | The same for Telegram bots. | [docs/telegram.md](docs/telegram.md) |
 | **Messaging (Photon)**, **Messaging (Photon) Trigger** | Every channel in one node, for multi-channel workflows and AI agents. | [docs/messaging-photon.md](docs/messaging-photon.md) |
 
-The action nodes can also be used as tools by n8n's **AI Agent**.
+The action nodes can also be used as tools by n8n's **AI Agent**. n8n describes each operation to the model from its action, for example "Reply in a Telegram conversation"; set the tool's **Tool Description** to **Set Manually** to start from a longer description written for the model.
 
 ## Install
 

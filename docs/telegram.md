@@ -109,9 +109,30 @@ file card.
 | --- | --- |
 | Message > Get | Gets a message by ID. |
 | Message > Get Many | Lists Telegram messages, newest first. Filter by conversation, direction or date. |
-| Message > Edit | Changes the text of a message your bot sent. |
+| Message > Edit | Changes the text of a message your bot sent. **Options** > **Text Format**: **Plain Text** or **Markdown**, as on Send. |
 | Message > Delete | Deletes a message your bot sent. Telegram only lets bots delete messages less than 48 hours old. |
 | Conversation > Show Typing | Shows (or hides) "typing..." in a chat. Send it again to keep it showing. |
+
+Edit and Delete output the request, not the result:
+
+```json
+{
+  "messageId": "pho_msg_...",
+  "conversationId": "pho_spc_...",
+  "channel": "telegram",
+  "actionMessageId": "pho_msg_...",
+  "status": "sent"
+}
+```
+
+`status` is `sent` once Photon has accepted the change and passed it to Telegram. Telegram applies
+it afterwards, so a change can still fail, for example a delete of a message older than 48 hours.
+The outcome arrives later as a **Delivered** or **Failed** event in the Telegram (Photon)
+Trigger; a Failed event's `failureReason` says why. `actionMessageId` is the ID Photon gave the
+edit or delete request itself.
+
+Get, Edit, Delete and Show Typing only take Telegram messages and conversations. Given an ID
+from another channel, they stop with an error before changing anything.
 
 Telegram has no read receipts for bots, so there is no Mark as Read.
 
@@ -144,6 +165,8 @@ for a Telegram rich message, which is how text is sent.
 | The file in "data" is N MB. Telegram accepts files up to 50 MB. | Send a smaller file. |
 | The photo in "data" is N MB. Telegram sends photos up to 10 MB. | Turn on **Send as File (Telegram)**, or make the photo smaller. |
 | Only messages your project sent can be changed. | Edit and Delete work on your bot's messages only. |
+| This message is on WhatsApp Business, not Telegram. | The Message ID belongs to another channel. Use the ID of a Telegram message, for example from the Telegram (Photon) Trigger. |
+| This conversation is on iMessage, not Telegram. | Show Typing was given another channel's Conversation ID. |
 | This channel can't send this kind of content. | Telegram refused the file type or formatting. |
 | This message is too long for this channel. | Shorten the text. |
 | This channel doesn't support this action. | Telegram can't do this operation, for example in this kind of chat. |

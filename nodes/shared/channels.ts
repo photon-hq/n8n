@@ -223,7 +223,7 @@ export const TELEGRAM: ChannelDefinition = {
 	emptyState: {
 		message:
 			'This project has no Telegram bot yet. Connect one in the Photon Dashboard, under Platforms > Telegram.',
-		url: DASHBOARD,
+		url: `${DASHBOARD}/project/platforms/telegram`,
 	},
 	triggerNotice:
 		'This trigger also runs for messages in groups your bot is in, but the bot can only reply in private chats, so check "isGroup" before replying. With Telegram\'s default privacy mode, a bot in a group only receives some messages, such as commands and replies to its own messages.',

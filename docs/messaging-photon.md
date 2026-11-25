@@ -59,6 +59,7 @@ If your project has no Telegram bot, you can leave this step out.
    - **Limit**: `20`.
    - **Filters** > **Conversation ID**: `{{ $('Messaging (Photon) Trigger').item.json.conversationId }}`.
    - Describe the tool, for example `Gets the latest messages in this conversation, newest first.`
+     With **Tool Description** on **Set Automatically**, n8n describes the tool to the model from the operation, here "Get many messages, newest first in Messaging (Photon)". **Set Manually** starts from a longer description written for the model, which you can edit.
 5. Optional: connect a **Simple Memory**. Set **Session ID** to **Define below** and **Key** to `{{ $('Messaging (Photon) Trigger').item.json.conversationId }}`.
 
 Let the last step send the reply. If the agent also has a tool that sends, the person can get two answers.
@@ -111,20 +112,22 @@ The node has three operations: **Message** > **Send**, **Get** and **Get Many**.
 
 | Field | Shown when | Description |
 | --- | --- | --- |
-| **Send To** | Always | **Contact**, **Group** or **This Conversation**. Default: **This Conversation**. |
+| **Send To** | Always | **This Conversation**, plus what the **Channel** can do: **Contact** and **Group** on iMessage and SMS, **Contact** on WhatsApp. Telegram bots can only reply, so Telegram offers **This Conversation** only. Default: **This Conversation**. |
 | **From** | Always | A line of the chosen **Channel**. Required for **Contact** and **Group**. Leave empty for **This Conversation**; a line that isn't in the conversation is refused. |
 | **To** | **Send To** = **Contact** | A phone number. iMessage also takes an email address. |
 | **Recipients** | **Send To** = **Group** | Phone numbers or emails, separated by commas or new lines. Only on channels with groups. |
 | **Conversation ID** | **Send To** = **This Conversation** | Default: `{{ $json.conversationId }}`. |
-| **Content** | Always | **Text**, **Image or File**, **Voice Note** or **Album**. The node checks that the channel supports it when it runs. |
+| **Content** | Always | For **Contact** and **Group**, what the **Channel** can send: **Text**, **Image or File** and **Voice Note** on iMessage and SMS, **Text** on WhatsApp. For **This Conversation**, every kind (**Text**, **Image or File**, **Voice Note**, **Album**), because the conversation's channel is only known when the node runs: it then stops with an error if that channel can't send the content. |
 | **Message** | **Content** = **Text** | The text. |
 | **Input Binary Field** | **Image or File**, **Voice Note** | Binary field with the file. Default: `data`. |
 | **Input Binary Fields** | **Album** | 2 to 10 binary field names, separated by commas. |
-| **Caption** | **Image or File**, **Album** | Text under the file. On Telegram it is shown with the file. On iMessage and SMS, which have no captions, it is sent as a separate text message right after the file. |
+| **Caption** | **This Conversation** with **Image or File** or **Album** | Text under the file. On Telegram it is shown with the file. On iMessage and SMS, which have no captions, it is sent as a separate text message right after the file. |
 | **Options** > **Idempotency Key** | Optional | See [Retries and idempotency](imessage.md#retries-and-idempotency). |
-| **Options** > **Reply to Message ID** | Optional | Shows the message as a reply to an earlier one. |
-| **Options** > **Send as File (Telegram)** | Optional | Sends photos and videos as files, without compression. Needed for photos over 10 MB. |
+| **Options** > **Reply to Message ID** | Not for SMS **Contact** or **Group** | Shows the message as a reply to an earlier one. SMS can't reply to a message, so a reply in an SMS conversation stops with an error. |
+| **Options** > **Send as File (Telegram)** | **This Conversation** | Sends photos and videos as files, without compression. Needed for photos over 10 MB. |
 | **Options** > **Text Format** | Optional | **Plain Text** or **Markdown**. |
+
+When **Channel** is an expression that the editor can't work out yet (for example `{{ $json.channel }}` before the previous node has run), **Send To**, **Content** and **Options** offer every channel's choices, and the node checks them when it runs.
 
 **From** lists the dedicated lines of the chosen **Channel**. For **iMessage** it also offers **Shared Line (Automatic)**, which works as in the [iMessage node](imessage.md#message--send). Other channels have no shared-line choice.
 

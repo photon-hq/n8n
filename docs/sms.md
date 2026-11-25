@@ -89,6 +89,7 @@ Texts from ordinary phone numbers are delivered. To test the trigger, text your 
 | The file in "data" is 3 MB. SMS sends up to 600 KB of media per message. | Send a smaller or compressed file. |
 | SMS can't send audio/x-m4a files. | Convert the file to a supported type (see MMS limits above). |
 | This conversation is with your line +1..., not the line in "From". | Leave From empty when replying, or pick the number in the conversation. |
+| This message is on iMessage, not SMS. | Get was given the Message ID of another channel's message. Use that channel's node, or Messaging (Photon). |
 
 The checks on To and Recipients run in n8n before anything is sent. When you reply in a conversation, Photon checks the numbers when it sends instead, and an unsupported group fails with "Photon can't send messages to this conversation."
 
