@@ -34,12 +34,12 @@ export class PhotonMessaging implements INodeType {
 		description:
 			'Send and receive iMessage, WhatsApp, SMS and Telegram messages from one node through Photon',
 		defaults: { name: 'Messaging (Photon)' },
-		// The description an AI agent's tool starts from when Tool Description is "Set Manually".
-		// With "Set Automatically" n8n uses the operation's action: see actionProperties.ts.
+		// The Tool version of this node uses this description instead of the one above: it is the
+		// tool's subtitle in the nodes panel, so it says what an agent can do (a tool can't receive).
+		// It is not what the model sees: see the note above MESSAGE_OPERATIONS in actionProperties.ts.
 		usableAsTool: {
 			replacements: {
-				description:
-					"Sends and reads messages on iMessage, WhatsApp Business, SMS or Telegram through Photon. To answer someone, reply in the conversation they wrote from, using its conversationId: the reply goes out on that conversation's channel. To start a conversation, choose the channel and use a phone number in international format, such as +14155550123.",
+				description: 'Send and read iMessage, WhatsApp, SMS and Telegram messages through Photon',
 			},
 		},
 		inputs: [NodeConnectionTypes.Main],

@@ -1,6 +1,12 @@
+/* eslint-disable @n8n/community-nodes/no-restricted-imports, @n8n/community-nodes/no-restricted-globals --
+ * Reads README.md to check the suggested tool descriptions. This test is not published.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { NodeHelpers } from 'n8n-workflow';
 import type { INode, INodeProperties, INodePropertyOptions, INodeType } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
+import { ALL_CHANNELS } from '../nodes/shared/channels';
 import { PhotonImessage } from '../nodes/PhotonImessage/PhotonImessage.node';
 import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
 import { PhotonSms } from '../nodes/PhotonSms/PhotonSms.node';
@@ -51,10 +57,32 @@ describe.each(NODES.map((nodeType) => [nodeType.description.displayName, nodeTyp
 	(_name, nodeType) => {
 		const { description } = nodeType;
 
-		it('starts a manual tool description from a description written for the model', () => {
-			expect(description.usableAsTool).toMatchObject({
-				replacements: { description: expect.stringContaining('conversationId') },
-			});
+		it('gives the Tool version a nodes-panel description about sending and reading', () => {
+			const replacement = (description.usableAsTool as { replacements: { description: string } })
+				.replacements.description;
+			// A tool can't receive messages: that is the trigger's job.
+			expect(replacement).not.toMatch(/receive/i);
+			expect(replacement).toMatch(/read/);
+			expect(replacement).toMatch(/^[\x20-\x7e]+$/);
+		});
+
+		it('starts Set Manually from the action text, not from the node description', () => {
+			// What n8n's createAiTools and convertNodeToAiTool make of the node.
+			const tool = {
+				...description,
+				...(description.usableAsTool as { replacements: object }).replacements,
+				name: `${description.name}Tool`,
+				outputs: ['ai_tool'],
+			} as typeof description;
+			const [{ resource, operation }] = operations(nodeType);
+			const defaults = { resource, operation, toolDescription: tool.description };
+			expect(
+				NodeHelpers.getUpdatedToolDescription(
+					tool,
+					{ ...defaults, descriptionType: 'manual' },
+					{ ...defaults, descriptionType: 'auto' },
+				),
+			).toBe(toolDescription(nodeType, resource, operation));
 		});
 
 		it.each(operations(nodeType))(
@@ -102,18 +130,25 @@ describe('tool descriptions per channel', () => {
 		expect(toolDescription(telegram, 'message', 'delete')).toMatch(/message you sent/);
 	});
 
-	it('keeps the channel facts the model needs in the manual description', () => {
-		const replacement = (nodeType: INodeType) =>
-			(nodeType.description.usableAsTool as { replacements: { description: string } })
-				.replacements.description;
-		expect(replacement(new PhotonTelegram())).toMatch(/can only reply/);
-		expect(replacement(new PhotonTelegram())).toMatch(/48 hours/);
-		expect(replacement(new PhotonWhatsapp())).toMatch(/24 hours/);
-		expect(replacement(new PhotonSms())).toMatch(/US phone number/);
-		expect(replacement(new PhotonImessage())).toMatch(/email address/);
-		for (const nodeType of NODES) {
-			// Plain ASCII, like every other string in the node.
-			expect(replacement(nodeType)).toMatch(/^[\x20-\x7e]+$/);
+	it('suggests manual descriptions with the channel facts in the README', () => {
+		const readme = readFileSync(join(__dirname, '..', 'README.md'), 'utf8');
+		const suggested = (tool: string) =>
+			readme
+				.split('\n')
+				.filter((line) => line.startsWith(`| **${tool} Tool**`))
+				.join('\n');
+		expect(suggested('Telegram (Photon)')).toMatch(/can only reply/);
+		expect(suggested('Telegram (Photon)')).toMatch(/48 hours/);
+		expect(suggested('WhatsApp Business')).toMatch(/24 hours/);
+		expect(suggested('SMS')).toMatch(/US phone number/);
+		expect(suggested('iMessage')).toMatch(/shared line can only reply/);
+		const messaging = suggested('Messaging (Photon)');
+		expect(messaging).toMatch(/24 hours/);
+		expect(messaging).toMatch(/Telegram can only reply/);
+		expect(messaging).toMatch(/shared line can only reply/);
+		// Every channel that can start a conversation is named by its Channel value.
+		for (const channel of ALL_CHANNELS.filter((each) => each.startsConversations !== false)) {
+			expect(messaging).toContain(channel.platform);
 		}
 	});
 });

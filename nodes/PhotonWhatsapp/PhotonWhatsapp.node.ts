@@ -21,12 +21,13 @@ export class PhotonWhatsapp implements INodeType {
 		description:
 			'Send and receive WhatsApp Business messages through Photon. No Meta app to create, no expiring tokens, and one trigger for every channel.',
 		defaults: { name: 'WhatsApp Business' },
-		// The description an AI agent's tool starts from when Tool Description is "Set Manually".
-		// With "Set Automatically" n8n uses the operation's action: see actionProperties.ts.
+		// The Tool version of this node uses this description instead of the one above: it is the
+		// tool's subtitle in the nodes panel, so it says what an agent can do (a tool can't receive).
+		// It is not what the model sees: see the note above MESSAGE_OPERATIONS in actionProperties.ts.
 		usableAsTool: {
 			replacements: {
 				description:
-					"Sends and reads WhatsApp Business text messages through Photon. To answer someone, reply in the conversation they wrote from, using its conversationId. To start a conversation, use a phone number in international format, such as +14155550123. WhatsApp only delivers messages sent within 24 hours of the contact's last message.",
+					"Send and read WhatsApp Business text messages through Photon. Sends work within 24 hours of the contact's last message.",
 			},
 		},
 		inputs: [NodeConnectionTypes.Main],

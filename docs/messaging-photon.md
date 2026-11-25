@@ -58,8 +58,8 @@ If your project has no Telegram bot, you can leave this step out.
    - **Channel**: `{{ $('Messaging (Photon) Trigger').item.json.channel }}`.
    - **Limit**: `20`.
    - **Filters** > **Conversation ID**: `{{ $('Messaging (Photon) Trigger').item.json.conversationId }}`.
-   - Describe the tool, for example `Gets the latest messages in this conversation, newest first.`
-     With **Tool Description** on **Set Automatically**, n8n describes the tool to the model from the operation, here "Get many messages, newest first in Messaging (Photon)". **Set Manually** starts from a longer description written for the model, which you can edit.
+   - **Tool Description**: **Set Manually**, and **Description**: `Gets the latest messages in this conversation, newest first.`
+     With **Set Automatically**, the model only sees the operation's action, here "Get many messages, newest first in Messaging (Photon)". When you switch to **Set Manually**, n8n fills **Description** with that same text, so replace it. For a tool that sends, the [README](../README.md#ai-agent-tools) suggests a description with the valid **Channel** values (`imessage`, `whatsapp_business`, `sms`, `telegram`) and each channel's limits.
 5. Optional: connect a **Simple Memory**. Set **Session ID** to **Define below** and **Key** to `{{ $('Messaging (Photon) Trigger').item.json.conversationId }}`.
 
 Let the last step send the reply. If the agent also has a tool that sends, the person can get two answers.
