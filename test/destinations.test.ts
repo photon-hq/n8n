@@ -346,6 +346,15 @@ describe('isStaleOwnDestination / isDevHost', () => {
 		expect(isStaleOwnDestination(remote('x', URL_PROD), URL_PROD, undefined)).toBe(false);
 	});
 
+	it('deletes the stored destination after the webhook path prefix changed, but never across test and production', () => {
+		const moved = `https://n8n.example.com/n8n/webhook/${WEBHOOK_ID}/webhook`;
+		expect(isStaleOwnDestination(remote('d1', URL_PROD), moved, WEBHOOK_ID, 'd1')).toBe(true);
+		expect(isStaleOwnDestination(remote('d1', URL_PROD), URL_TEST, WEBHOOK_ID, 'd1')).toBe(false);
+		expect(isStaleOwnDestination(remote('d1', URL_TEST), moved, WEBHOOK_ID, 'd1')).toBe(false);
+		// Not the stored one: the path must still match exactly.
+		expect(isStaleOwnDestination(remote('d2', URL_PROD), moved, WEBHOOK_ID, 'd1')).toBe(false);
+	});
+
 	it('recognises local, private and tunnel hosts', () => {
 		for (const host of [
 			'localhost',

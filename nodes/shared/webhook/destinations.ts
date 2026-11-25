@@ -151,18 +151,28 @@ export function isDevHost(hostname: string): boolean {
 	);
 }
 
+/** The path from the segment before `webhookId` on: "webhook/<id>/webhook" for "/n8n/webhook/<id>/webhook". */
+function pathFromWebhookSegment(path: string, webhookId: string): string | undefined {
+	const segments = path.split('/');
+	const index = segments.indexOf(webhookId);
+	if (index < 1) return undefined;
+	return segments.slice(index - 1).join('/');
+}
+
 /**
  * Whether `remote` is a stale destination this package created for this same trigger node,
  * and so is safe to delete before creating a new one.
  *
  * All of these must hold:
  * 1. Its name starts with "n8n: " (only destinations this package created).
- * 2. Its URL path is exactly the current webhook URL path, which contains this node's
- *    webhookId. Requiring the full path, not just the webhookId, keeps n8n's test URL
+ * 2. Its URL path matches the current webhook URL path, which contains this node's webhookId:
+ *    exactly, or, for the destination we stored for this node, from the segment before the
+ *    webhookId on (n8n's path prefix, WEBHOOK_URL or N8N_ENDPOINT_WEBHOOK, may have changed).
+ *    Either way the segment before the webhookId must match, which keeps n8n's test URL
  *    (/webhook-test/<id>/...) and production URL (/webhook/<id>/...) apart, so clicking
  *    "Listen for test event" never deletes the active workflow's destination, or the reverse.
  * 3. One of:
- *    a. it is the destination we stored for this node (only the host changed), or
+ *    a. it is the destination we stored for this node (only the host or path prefix changed), or
  *    b. its origin equals the current one (an exact duplicate of our URL), or
  *    c. its host is localhost, a private address or a dev tunnel, whose URLs change on restart.
  *
@@ -185,12 +195,14 @@ export function isStaleOwnDestination(
 	if (!current || !candidate) return false;
 	const currentPath = trimSlash(current.pathname);
 	if (!currentPath.split('/').includes(webhookId)) return false;
-	if (trimSlash(candidate.pathname) !== currentPath) return false;
-	return (
-		remote.destinationId === storedId ||
-		candidate.origin === current.origin ||
-		isDevHost(candidate.hostname)
-	);
+	const candidatePath = trimSlash(candidate.pathname);
+	const isStored = storedId !== undefined && remote.destinationId === storedId;
+	if (isStored) {
+		const tail = pathFromWebhookSegment(currentPath, webhookId);
+		return tail !== undefined && tail === pathFromWebhookSegment(candidatePath, webhookId);
+	}
+	if (candidatePath !== currentPath) return false;
+	return candidate.origin === current.origin || isDevHost(candidate.hostname);
 }
 
 /** `n8n: <workflow name or id> / <node name>`, cut to the API's maximum name length. */
