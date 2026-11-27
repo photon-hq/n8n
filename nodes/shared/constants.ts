@@ -20,14 +20,14 @@ export const ENVIRONMENTS: Record<
 > = {
 	production: {
 		apiBaseUrl: 'https://api.photon.codes',
-		authUrl: 'https://auth.photon.codes/oauth2/authorize',
-		tokenUrl: 'https://auth.photon.codes/oauth2/token',
+		authUrl: 'https://oauth.photon.codes/oauth2/auth',
+		tokenUrl: 'https://oauth.photon.codes/oauth2/token',
 		dashboardUrl: 'https://app.photon.codes',
 	},
 	staging: {
 		apiBaseUrl: 'https://api.staging.photon.codes',
-		authUrl: 'https://valuable-sunset-13-staging.authkit.app/oauth2/authorize',
-		tokenUrl: 'https://valuable-sunset-13-staging.authkit.app/oauth2/token',
+		authUrl: 'https://oauth.staging.photon.codes/oauth2/auth',
+		tokenUrl: 'https://oauth.staging.photon.codes/oauth2/token',
 		dashboardUrl: 'https://app.staging.photon.codes',
 	},
 };

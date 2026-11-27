@@ -3,12 +3,12 @@ import type { ICredentialTestRequest, ICredentialType, INodeProperties } from 'n
 // Values are inlined because credential files must not import node code.
 // Keep them in sync with nodes/shared/constants.ts.
 const AUTH_URL = {
-	production: 'https://auth.photon.codes/oauth2/authorize',
-	staging: 'https://valuable-sunset-13-staging.authkit.app/oauth2/authorize',
+	production: 'https://oauth.photon.codes/oauth2/auth',
+	staging: 'https://oauth.staging.photon.codes/oauth2/auth',
 };
 const TOKEN_URL = {
-	production: 'https://auth.photon.codes/oauth2/token',
-	staging: 'https://valuable-sunset-13-staging.authkit.app/oauth2/token',
+	production: 'https://oauth.photon.codes/oauth2/token',
+	staging: 'https://oauth.staging.photon.codes/oauth2/token',
 };
 const API_URL = {
 	production: 'https://api.photon.codes',
@@ -18,12 +18,16 @@ const SCOPES =
 	'openid offline_access organization:read organization:read_projects project:read project:write platforms:read platforms:write';
 
 /**
- * Photon account, connected with OAuth.
+ * Photon account, connected with OAuth and dynamic client registration: the user picks an
+ * environment and clicks Connect, with no client ID or secret.
  *
- * TODO(ENG-6314): once Photon's OAuth server (Hydra) gives self-registered clients
- * Photon API scopes, set `dynamicClientRegistration = true`, add a hidden `serverUrl`
- * property, and hide the client ID and secret so users only click Connect.
- * Until then the user enters the ID and secret of an OAuth client registered with Photon.
+ * `serverUrl` is the API URL, not the OAuth host. n8n reads the API's protected-resource
+ * metadata, finds the authorization server there, registers a client with it, and sends
+ * `resource=<API URL>`, the audience Photon's consent page accepts. Production starts working
+ * once api.photon.codes names oauth.photon.codes in that metadata (Hydra cutover, ENG-6455),
+ * with no code change here.
+ *
+ * `authUrl` and `accessTokenUrl` are fallbacks: registration overwrites them.
  */
 export class PhotonOAuth2Api implements ICredentialType {
 	name = 'photonOAuth2Api';
@@ -36,6 +40,8 @@ export class PhotonOAuth2Api implements ICredentialType {
 
 	documentationUrl = 'https://docs.photon.codes/integrations/n8n';
 
+	dynamicClientRegistration = true;
+
 	properties: INodeProperties[] = [
 		{
 			displayName: 'Environment',
@@ -46,6 +52,18 @@ export class PhotonOAuth2Api implements ICredentialType {
 				{ name: 'Staging', value: 'staging' },
 			],
 			default: 'production',
+		},
+		{
+			displayName: 'Use Dynamic Client Registration',
+			name: 'useDynamicClientRegistration',
+			type: 'hidden',
+			default: true,
+		},
+		{
+			displayName: 'Server URL',
+			name: 'serverUrl',
+			type: 'hidden',
+			default: `={{$self["environment"] === "staging" ? "${API_URL.staging}" : "${API_URL.production}"}}`,
 		},
 		{
 			displayName: 'Grant Type',

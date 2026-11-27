@@ -45,12 +45,10 @@ On n8n Cloud you can also search for **iMessage** in the nodes panel. TODO(confi
 The v1 **Project ID** and **API Key** don't carry over. Create a new credential:
 
 1. Add any new node, for example **iMessage**, and choose **Create new credential**.
-2. Enter the **Client ID** and **Client Secret** of an OAuth client registered with Photon. TODO(link: where to register a client in the Photon Dashboard)
-3. Leave **Environment** on **Production**.
-4. Add the credential's **OAuth Redirect URL** to your OAuth client in the Photon Dashboard. TODO(confirm, with link)
-5. Click **Connect** and approve access to your project.
+2. Leave **Environment** on **Production**.
+3. Click **Connect** and sign in to Photon. On the consent page, pick your organization and projects, and approve.
 
-One-click **Connect**, without a Client ID, is coming soon.
+Choose **All projects** on the consent page. The **Project Name or ID** list shows every project in the organization, and a project you didn't approve fails with a permission error.
 
 The project is no longer part of the credential. Each node has a **Project Name or ID** field. Pick the project you used in v1.
 

@@ -18,7 +18,6 @@ You can send your first reply in about 5 minutes.
 
 - n8n 1.123 or later, on n8n Cloud or self-hosted.
 - A Photon account with a project. Every project gets a shared iMessage line. Sign up in the Photon Dashboard. TODO(link)
-- An OAuth client registered with Photon: its **Client ID** and **Client Secret**. TODO(link: where to register a client in the Photon Dashboard)
 - A phone with iMessage, to test.
 - Self-hosted only: n8n must be reachable over public `https`. The trigger refuses `http` webhook URLs. See [Self-hosted n8n and https](#self-hosted-n8n-and-https).
 
@@ -65,15 +64,12 @@ On self-hosted n8n:
 
 1. Create a workflow. Add the **iMessage Trigger** node.
 2. In **Credential to connect with**, choose **Create new credential**.
-3. Fill in:
-   - **Client ID** and **Client Secret**: from your OAuth client in the Photon Dashboard. TODO(link)
-   - **Environment**: **Production**. Use **Staging** only if Photon gave you a staging account.
-4. Copy the **OAuth Redirect URL** shown in the credential. It must be an allowed redirect URL on your OAuth client in the Photon Dashboard. TODO(confirm: where to add redirect URLs, with link)
-5. Click **Connect**. Sign in to Photon and approve the access it asks for, including your project.
-6. Close the credential. Back on the trigger, pick your project in **Project Name or ID**.
-7. Leave **Trigger On** set to **New Message**.
+3. Leave **Environment** on **Production**. Use **Staging** only if Photon gave you a staging account.
+4. Click **Connect** and sign in to Photon. On the consent page, pick your organization and projects, and approve.
+5. Close the credential. Back on the trigger, pick your project in **Project Name or ID**.
+6. Leave **Trigger On** set to **New Message**.
 
-One-click **Connect**, without a Client ID or Client Secret, is coming soon.
+Choose **All projects** on the consent page. The **Project Name or ID** list shows every project in the organization, and a project you didn't approve fails with a permission error.
 
 ### 3. Add your phone number as a contact
 
