@@ -49,7 +49,7 @@ describe('sendMessage', () => {
 
 	it('sends from a dedicated line: resource, line user, recipient, space, message', async () => {
 		const { ctx, calls } = executeContext({ ...textSend, sendTo: 'contact', from: 'res_line', to: TO }, [
-			{ resourceId: 'res_line', state: 'active', abilities: ['imessage'], detail: { phoneNumber: LINE_NUMBER } },
+			{ id: 'res_line', state: 'active', abilities: ['imessage'], detail: { phoneNumber: LINE_NUMBER } },
 			{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } },
 			{ id: HUMAN, kind: 'human', handle: TO },
 			{ id: SPACE, participantIds: [LINE_USER, HUMAN] },

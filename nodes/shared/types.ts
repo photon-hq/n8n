@@ -79,9 +79,9 @@ export interface PhotonEvent {
 	data: IDataObject & { projectId: string; object: IDataObject };
 }
 
-/** A line or number a project can send from (a platforms Resource). */
+/** A line or number a project can send from (a platforms Resource). Its ID is `id` (`pho_res_…`). */
 export interface PhotonResource {
-	resourceId: string;
+	id: string;
 	projectId: string;
 	type: string;
 	state: 'unallocated' | 'active' | 'retired';

@@ -16,7 +16,7 @@ function resource(
 	abilities: string[],
 ): PhotonResource {
 	return {
-		resourceId: `res_${type}`,
+		id: `res_${type}`,
 		projectId: 'pho_prj_1',
 		type,
 		state: 'active',
@@ -128,6 +128,27 @@ describe('listLines / makeGetLines', () => {
 		const getLines = makeGetLines('telegram', { message: 'No bot yet', url: 'https://x' });
 		await expect(getLines.call(ctx)).resolves.toEqual([
 			{ name: '@acme_bot (Acme)', value: 'res_telegram_bot' },
+		]);
+	});
+
+	it('uses the resource id from the API as the option value (staging response shape)', async () => {
+		// Trimmed from GET /platforms/resources on staging: the ID field is `id`, not `resourceId`.
+		const smsLine = {
+			abilities: ['pstn_voice', 'sms'],
+			createdAt: '2026-09-17T19:32:40.296Z',
+			detail: { activationState: 'active', phoneNumber: '+16282437997' },
+			id: 'pho_res_01m2rdpp78e06vf7wpt62amwyj',
+			projectId: 'pho_prj_01m2nmezfwfvqvh1zd5mj3vrey',
+			state: 'active',
+			type: 'voip_line',
+			updatedAt: '2026-09-17T19:32:40.614Z',
+		};
+		const { ctx } = fakeContext([{ resources: [smsLine] }], {
+			currentParameters: { project: 'pho_prj_01m2nmezfwfvqvh1zd5mj3vrey' },
+		});
+		const getLines = makeGetLines('sms', { message: 'No number yet', url: 'https://x' });
+		await expect(getLines.call(ctx)).resolves.toEqual([
+			{ name: '+16282437997', value: 'pho_res_01m2rdpp78e06vf7wpt62amwyj' },
 		]);
 	});
 

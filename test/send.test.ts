@@ -367,7 +367,7 @@ describe('Voice notes', () => {
 		const { ctx, calls } = executeContext(
 			contactVoice,
 			[
-				{ resourceId: 'res_line', state: 'active', abilities: ['imessage'], detail: { phoneNumber: LINE_NUMBER } },
+				{ id: 'res_line', state: 'active', abilities: ['imessage'], detail: { phoneNumber: LINE_NUMBER } },
 				{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } },
 				{ id: HUMAN, kind: 'human', handle: TO },
 				{ id: SPACE },
@@ -711,7 +711,7 @@ describe('Empty message', () => {
 
 describe('No line for the channel', () => {
 	const smsLine = {
-		resourceId: 'res_sms',
+		id: 'res_sms',
 		type: 'voip_line',
 		state: 'active',
 		abilities: ['sms'],

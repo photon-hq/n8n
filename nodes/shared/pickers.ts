@@ -98,7 +98,7 @@ export function resourceHandle(resource: PhotonResource): string | undefined {
  */
 export function lineLabel(resource: PhotonResource): string {
 	const handle = resourceHandle(resource);
-	const fallback = resource.resourceId;
+	const fallback = resource.id;
 	switch (resource.type) {
 		case 'telegram_bot': {
 			if (!handle) return detailString(resource, 'displayName') ?? fallback;
@@ -215,7 +215,7 @@ export function makeGetLines(
 			...automatic,
 			...shared,
 			...lines
-				.map((line) => ({ name: lineLabel(line), value: line.resourceId }))
+				.map((line) => ({ name: lineLabel(line), value: line.id }))
 				.sort((a, b) => a.name.localeCompare(b.name)),
 		];
 	};
