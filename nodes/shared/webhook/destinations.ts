@@ -382,6 +382,9 @@ export async function destinationExists(
 	const remote = await getRemote(ctx, stored.projectId, stored.id);
 	if (!remote || remote.deletedAt) return false;
 	if (remote.status === 'disabled') return false;
+	// A copy of the workflow on another instance stores the original's destination: not ours, so
+	// activation goes on to createDestination, which reports the conflict.
+	if (!ownedByThisInstance(remote.name, instanceTag(ctx))) return false;
 	if (remote.url !== url) return false;
 	if (!Array.isArray(remote.enabledEvents) || !sameEvents(remote.enabledEvents, stored.events)) {
 		return false;

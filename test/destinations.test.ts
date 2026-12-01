@@ -158,6 +158,12 @@ describe('destinationExists', () => {
 		);
 		expect(await destinationExists(ctx)).toBe(false);
 	});
+
+	it("is false for another instance's destination stored by a copy of the workflow", async () => {
+		const { ctx } = makeCtx({ staticData: { destination: stored() } });
+		request.mockResolvedValueOnce(remote('pho_whd_stored', URL_PROD, OTHER_INSTANCE_NAME));
+		expect(await destinationExists(ctx)).toBe(false);
+	});
 });
 
 describe('createDestination', () => {

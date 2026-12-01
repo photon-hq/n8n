@@ -40,6 +40,23 @@ const DISPATCHED = { id: ACTION, status: 'dispatched', createdAt: 'now' };
 
 beforeEach(() => clearRecipientCache());
 
+describe('Edit and Delete on Telegram before delivery', () => {
+	for (const operation of ['edit', 'delete']) {
+		it(`refuses to ${operation} a message that is not delivered yet, before changing anything`, async () => {
+			const { calls, result } = run({ operation, text: 'Updated' }, [
+				{ ...sentByBot(), status: 'dispatched' },
+			]);
+			await expect(result()).rejects.toThrow(/isn't delivered yet/);
+			expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+		});
+
+		it(`refuses to ${operation} a message that failed`, async () => {
+			const { result } = run({ operation, text: 'Updated' }, [{ ...sentByBot(), status: 'failed' }]);
+			await expect(result()).rejects.toThrow(/This message failed/);
+		});
+	}
+});
+
 describe('Edit', () => {
 	it('sends the new text in the chosen format', async () => {
 		const { calls, result } = run(

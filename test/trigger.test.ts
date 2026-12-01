@@ -29,6 +29,7 @@ interface DeliveryOptions {
 	channels?: string[];
 	options?: IDataObject;
 	staticData?: IDataObject;
+	content?: IDataObject;
 }
 
 function delivery(opts: DeliveryOptions = {}) {
@@ -43,7 +44,7 @@ function delivery(opts: DeliveryOptions = {}) {
 				id: 'pho_msg_01',
 				platform: opts.platform ?? 'imessage',
 				status: 'received',
-				content: { type: 'text', format: 'plain', text: 'hello' },
+				content: opts.content ?? { type: 'text', format: 'plain', text: 'hello' },
 				sentBy: {
 					id: 'pho_usr_h',
 					handle: '+14155550123',
@@ -153,6 +154,19 @@ describe('handleWebhook', () => {
 		expect(result.workflowData).toBeUndefined();
 		expect(again.json).toHaveBeenCalledWith({ received: true, duplicate: true });
 		expect(json).not.toHaveBeenCalled();
+	});
+
+	it('skips typing indicators and read receipts, which are not messages', async () => {
+		for (const content of [{ type: 'space.typing.update', typing: true }, { type: 'message.read' }]) {
+			const { ctx, json } = delivery({
+				type: 'message.failed',
+				events: ['message.failed'],
+				sentByKind: 'agent',
+				content,
+			});
+			expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
+			expect(json).toHaveBeenCalledWith({ received: true, skipped: 'not a message' });
+		}
 	});
 
 	it('skips events that are not selected', async () => {

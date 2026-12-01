@@ -177,6 +177,9 @@ export const triggerWebhookMethods = {
 	},
 };
 
+/** Content types that are actions, not messages: typing indicators and read receipts. */
+const NON_MESSAGE_CONTENT = new Set(['space.typing.update', 'message.read']);
+
 /** Handles one delivery: verify, drop duplicates, filter, flatten. */
 export async function handleWebhook(
 	ctx: IWebhookFunctions,
@@ -251,6 +254,12 @@ export async function handleWebhook(
 	};
 
 	if (!events.includes(event.type)) return skip('event');
+	// Typing indicators and read receipts travel as messages (and can be delivered or fail, for
+	// example a typing indicator that expires), but they are not messages to a workflow.
+	const contentType = (object.content as IDataObject | undefined)?.type;
+	if (typeof contentType === 'string' && NON_MESSAGE_CONTENT.has(contentType)) {
+		return skip('not a message');
+	}
 	if (!platform || !channels.some((channel) => channel.platform === platform)) return skip('channel');
 	if (channels.length > 1) {
 		const only = ctx.getNodeParameter('channels', []) as string[];

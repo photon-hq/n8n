@@ -624,6 +624,7 @@ async function editOrDelete(
 			itemIndex,
 		});
 	}
+	assertChangeable(ctx, original, operation, itemIndex);
 	let body: IDataObject;
 	if (operation === 'edit') {
 		const options = ctx.getNodeParameter('options', itemIndex, {}) as IDataObject;
@@ -659,6 +660,41 @@ async function editOrDelete(
  * or a file's caption, and requires the update to carry the target's content type (and, for a file,
  * its attachment), so the update is built from the original message.
  */
+/** Statuses of a message Photon has accepted but Telegram hasn't confirmed yet. */
+const IN_FLIGHT_STATUSES = new Set(['accepted', 'queued', 'pending', 'dispatched', 'sending']);
+
+/**
+ * Telegram only edits or deletes a message once it is delivered (Photon answers "Target must be a
+ * delivered outgoing Telegram Message"). Says so before the call, for a message that is still on
+ * its way or failed. Other statuses, and other channels, are left to the API.
+ */
+function assertChangeable(
+	ctx: IExecuteFunctions,
+	message: PhotonMessage,
+	operation: string,
+	itemIndex: number,
+): void {
+	if (message.platform !== 'telegram') return;
+	const verb = operation === 'edit' ? 'edited' : 'deleted';
+	if (message.status === 'failed') {
+		throw new NodeOperationError(ctx.getNode(), `This message failed, so it can't be ${verb}.`, {
+			itemIndex,
+			description: 'Telegram never received it. Send a new message instead.',
+		});
+	}
+	if (IN_FLIGHT_STATUSES.has(message.status)) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`This message isn't delivered yet, so it can't be ${verb}.`,
+			{
+				itemIndex,
+				description:
+					"Telegram only changes delivered messages. Run this step after the trigger's Delivered event for the message, or add a Wait node before it.",
+			},
+		);
+	}
+}
+
 function editContent(
 	ctx: IExecuteFunctions,
 	original: PhotonMessage,

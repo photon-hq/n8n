@@ -118,7 +118,7 @@ file card.
 | Message > Get | Gets a message by ID. |
 | Message > Get Many | Lists Telegram messages, newest first. Filter by conversation, direction or date. |
 | Message > Edit | Changes the text of a text message, or the caption of a photo or file, that your bot sent. To remove a caption, set **New Text** to an expression that returns an empty string, such as `{{ "" }}` (the field can't be left empty). Voice notes and albums can't be edited. **Options** > **Text Format**: **Plain Text** or **Markdown**, as on Send. |
-| Message > Delete | Deletes a message your bot sent. Telegram only lets bots delete messages less than 48 hours old. |
+| Message > Delete | Deletes a message your bot sent. Telegram only lets bots delete messages less than 48 hours old. Edit and Delete work once the message is delivered. |
 | Conversation > Show Typing | Shows (or hides) "typing..." in a chat. Send it again to keep it showing. |
 
 Edit and Delete output the request, not the result:
@@ -173,6 +173,8 @@ for a Telegram rich message, which is how text is sent.
 | The file in "data" is N MB. Telegram accepts files up to 50 MB. | Send a smaller file. |
 | The photo in "data" is N MB. Telegram sends photos up to 10 MB. | Turn on **Send as File (Telegram)**, or make the photo smaller. |
 | Only messages your project sent can be changed. | Edit and Delete work on your bot's messages only. |
+| This message isn't delivered yet, so it can't be edited. / … deleted. | Telegram only changes delivered messages. Run Edit or Delete after the trigger's **Delivered** event for the message, or add a **Wait** node before it, instead of straight after **Send**. |
+| This message failed, so it can't be edited. / … deleted. | Telegram never received the message. Send a new one. |
 | Voice messages cannot be edited. / Messages with several files (albums) cannot be edited. | Edit only changes a text message or the caption of a single photo or file. Delete the message and send a new one instead. |
 | This message is on WhatsApp Business, not Telegram. | The Message ID belongs to another channel. Use the ID of a Telegram message, for example from the Telegram (Photon) Trigger. |
 | This conversation is on iMessage, not Telegram. | Show Typing was given another channel's Conversation ID. |
