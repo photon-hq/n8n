@@ -30,7 +30,7 @@ for the selected project.
 
 1. Add a **Telegram (Photon) Trigger** to a new workflow.
 2. Choose your **Project**. Leave **Trigger On** set to **New Message**.
-3. Activate the workflow, or click **Listen for test event**.
+3. Activate the workflow, or click **Listen for test event**. On self-hosted n8n, Photon needs an `https` webhook URL first: see [Self-hosted n8n and https](imessage.md#self-hosted-n8n-and-https).
 4. In Telegram, open your bot, press **Start** and send it a message.
 
 The trigger outputs one item per message:
@@ -200,4 +200,6 @@ The Photon nodes are for workflows that talk to people on several channels:
 - **Multi-channel AI agents.** Connect an AI agent once and let it answer on Telegram, iMessage,
   WhatsApp and SMS from one workflow. The nodes can be used as agent tools.
 - **Photon holds the bot's connection to Telegram,** so several workflows can listen to the same
-  bot, and retries never send a message twice.
+  bot, and **Retry on Fail** never sends a message twice. Retrying a failed execution from the
+  Executions list is a new execution and can send again; see
+  [Retries and idempotency](imessage.md#retries-and-idempotency) to make that safe too.

@@ -16,6 +16,9 @@ export interface IdempotencyParts {
 	step?: string;
 }
 
+/** The longest custom idempotency key: 255 minus room for the step suffixes this package adds. */
+const MAX_CUSTOM_KEY_LENGTH = 240;
+
 /** What Photon accepts in `Idempotency-Key`: 1-255 visible ASCII characters. */
 const VALID_KEY = /^[\x21-\x7e]{1,255}$/;
 
@@ -39,7 +42,9 @@ export function itemIdempotencyKey(
 	const custom = typeof override === 'string' ? override.trim() : '';
 	if (custom !== '') {
 		const key = step ? `${custom}:${step}` : custom;
-		if (!VALID_KEY.test(key)) {
+		// 240 for the key itself leaves room for the longest step suffix (":attachment:9") within
+		// the API's 255, so a key that works for one step works for every step of the send.
+		if (custom.length > MAX_CUSTOM_KEY_LENGTH || !VALID_KEY.test(key)) {
 			throw new NodeOperationError(ctx.getNode(), 'The idempotency key is not valid.', {
 				description:
 					'Use visible ASCII characters only, without spaces, at most 240 characters. Use an expression so each message gets its own key.',

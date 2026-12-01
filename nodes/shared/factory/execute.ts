@@ -200,6 +200,9 @@ async function sendMessage(
 		);
 	}
 	const text = kind === 'text' ? requireMessageText(ctx, 'text', itemIndex) : '';
+	// A custom idempotency key is checked here, before users, the conversation or files are
+	// created, so an invalid key can't leave those behind. The send key covers every step.
+	itemIdempotencyKey(ctx, itemIndex, 'message.send', 'send');
 	if (kind === 'voice' && replyToMessageId && (channel.voiceReplyTo ?? channel.replyTo) === false) {
 		throw new NodeOperationError(
 			ctx.getNode(),
@@ -502,7 +505,9 @@ async function listMessages(
 		: undefined;
 
 	const conversationId = String(filters.conversationId ?? '').trim();
-	let paging: PageFilter<PhotonMessage> | undefined;
+	// Read receipts (Mark as Read) are stored as messages but aren't ones, so they are dropped
+	// before they count toward the Limit.
+	let paging: PageFilter<PhotonMessage> = { keep: (message) => !isReadReceipt(message) };
 	if (conversationId) {
 		// The API lists one conversation only from a participant's point of view, and then takes
 		// no platform or time window: the project's line in it is the perspective, and Created
@@ -517,7 +522,7 @@ async function listMessages(
 			const isRecent = (message: PhotonMessage) => Date.parse(message.createdAt) >= since;
 			// Newest first, so once a page ends before the bound, later pages are older still.
 			paging = {
-				keep: isRecent,
+				keep: (message) => isRecent(message) && !isReadReceipt(message),
 				done: (page) => page.length > 0 && !isRecent(page[page.length - 1]),
 			};
 		}
@@ -534,6 +539,11 @@ async function listMessages(
 		paging,
 	);
 	return messages.map(simplifyMessage);
+}
+
+/** A read receipt that Mark as Read created: content type `message.read`, no text. */
+function isReadReceipt(message: PhotonMessage): boolean {
+	return (message.content as IDataObject | undefined)?.type === 'message.read';
 }
 
 /** The channels that can mark messages as read, for errors: "iMessage". */
@@ -782,6 +792,9 @@ async function findConversations(
 		for (const userId of space.participantIds ?? []) {
 			const user = await getUser(ctx, projectId, userId);
 			if (typeof user.handle !== 'string' || user.handle === '') continue;
+			// A line another project manages is neither this project's line nor a contact.
+			const details = (user.details ?? {}) as IDataObject;
+			if (user.kind === 'agent' && details.managedBy !== undefined) continue;
 			(user.kind === 'agent' ? lines : contacts).push(user.handle);
 		}
 		out.push({

@@ -19,6 +19,16 @@ async function linesOfChannel(
 	const platform = ctx.getCurrentNodeParameter('channel') as string;
 	const channel = channelFor(platform);
 	if (!channel) {
+		// A reply uses the conversation's channel, so its automatic line needs no channel.
+		if (conversationLine) {
+			return [
+				{
+					name: 'Line in the Conversation (Automatic)',
+					value: '',
+					description: 'For This Conversation: reply from the line the conversation is with',
+				},
+			];
+		}
 		throw new NodeOperationError(ctx.getNode(), 'Choose a channel first.');
 	}
 	return await makeGetLines(channel.platform, channel.emptyState, {

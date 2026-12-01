@@ -33,7 +33,10 @@ function executeContext(
 	const assertBinaryData = vi.fn((_itemIndex: number, name: string) => {
 		const binary = binaries[name];
 		if (!binary) throw new Error(`No binary data "${name}"`);
-		return { data: '', mimeType: 'application/octet-stream', ...binary } as IBinaryData;
+		// A fixture that declares `bytes` stands for a file n8n stored (it has an id), whose size is
+		// trusted; in-memory data is measured instead.
+		const stored = binary.bytes !== undefined && binary.id === undefined ? { id: 'filesystem-v2:test' } : {};
+		return { data: '', mimeType: 'application/octet-stream', ...stored, ...binary } as IBinaryData;
 	});
 	const getBinaryDataBuffer = vi.fn(async () => Buffer.from('bytes'));
 	Object.assign(fake.ctx, {
@@ -214,7 +217,7 @@ describe('Captions on channels without captions', () => {
 			{ binaries: { data: { mimeType: 'image/png', bytes: 10, fileName: 'r.png' } } },
 		);
 		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
-			'The caption is 1601 characters long. SMS allows up to 1600.',
+			'The caption is 1601 characters long, counting emoji and some symbols as 2. SMS allows up to 1600.',
 		);
 		expect(writes(calls)).toHaveLength(0);
 	});
@@ -844,6 +847,51 @@ describe('Find', () => {
 		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
 			"Telegram contacts and conversations can't be found by phone number or email.",
 		);
+		expect(calls).toHaveLength(0);
+	});
+});
+
+describe('Review fixes', () => {
+	it("leaves other projects' lines out of Conversation > Find", async () => {
+		const space = { id: SPACE, platform: 'sms', kind: 'direct', participantIds: [LINE_USER, 'pho_usr_ext', HUMAN] };
+		const { ctx } = executeContext({ resource: 'conversation', operation: 'find', handle: TO }, [
+			{ items: [space] },
+			{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { resourceId: 'res_line' } },
+			{ id: 'pho_usr_ext', kind: 'agent', handle: '+14155550777', details: { managedBy: 'pho_prj_other' } },
+			{ id: HUMAN, kind: 'human', handle: TO },
+		]);
+		const [rows] = await executeAction(ctx, [SMS]);
+		expect(rows[0].json).toMatchObject({ contacts: [TO], lines: [LINE_NUMBER] });
+	});
+
+	it('refuses an invalid idempotency key before creating users or a conversation', async () => {
+		const { ctx, calls } = executeContext(
+			{ operation: 'send', sendTo: 'contact', from: 'res_line', to: TO, contentKind: 'text', text: 'Hi', options: { idempotencyKey: 'bad key' } },
+			[],
+		);
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow('The idempotency key is not valid.');
+		expect(calls).toHaveLength(0);
+	});
+
+	it('fills the Get Many limit with messages, not read receipts', async () => {
+		const message = (n: number) => ({ id: `pho_msg_${n}`, platform: 'imessage', status: 'dispatched', createdAt: 'now', content: { type: 'text', text: `m${n}` }, space: { id: SPACE } });
+		const receipt = { id: 'pho_msg_r', platform: 'imessage', status: 'accepted', createdAt: 'now', content: { type: 'message.read' }, space: { id: SPACE } };
+		const { ctx } = executeContext(
+			{ operation: 'getAll', returnAll: false, limit: 2, filters: { direction: 'sent' } },
+			[{ items: [message(1), receipt], nextPageToken: 'p2' }, { items: [message(2)] }],
+		);
+		const [rows] = await executeAction(ctx, [IMESSAGE]);
+		expect(rows.map((row) => row.json.messageId)).toEqual(['pho_msg_1', 'pho_msg_2']);
+	});
+
+	it('measures in-memory media rather than trust a stale bytes value', async () => {
+		const data = Buffer.alloc(700_000).toString('base64');
+		const { ctx, calls } = executeContext(
+			{ operation: 'send', sendTo: 'contact', from: 'res_line', to: TO, contentKind: 'file', binaryProperty: 'data', options: {} },
+			[],
+			{ binaries: { data: { mimeType: 'image/jpeg', data, bytes: 250_000, id: undefined } } },
+		);
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow(/SMS sends up to 600 KB/);
 		expect(calls).toHaveLength(0);
 	});
 });

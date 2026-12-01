@@ -407,6 +407,10 @@ Photon only sends events to `https` URLs. On self-hosted n8n:
 
 n8n Cloud already uses `https`.
 
+### The webhook signing secret
+
+Each trigger creates its own Photon webhook destination, named `n8n [...]: <workflow> / <node>`, and keeps its signing secret. Photon never shows that secret again, so if you rotate it in Photon, the trigger can't check events once the old secret stops working, and answers them with `401`. To rotate it, deactivate and reactivate the workflow instead: n8n deletes the destination and creates a new one with a new secret.
+
 ## Errors
 
 Error messages say what happened and what to do. Most also end with a code in brackets and a request ID. Send the request ID to Photon support if you need help.
@@ -464,4 +468,4 @@ Things to know:
 
 - Running the workflow again, or retrying a failed execution from the **Executions** list, is a new execution with a new built-in key. Messages that were already sent are sent again.
 - **Options** > **Idempotency Key** replaces the built-in key. Sends with the same key are delivered once, across executions too. To make re-running a failed execution safe, set it to an expression based on an ID in the input that is unique per message, for example `order-{{ $json.orderId }}`. A fixed value would deliver only the first message.
-- Use visible ASCII characters, without spaces, and keep the key under 200 characters.
+- Use visible ASCII characters, without spaces, and keep the key to at most 240 characters.

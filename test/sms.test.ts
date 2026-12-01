@@ -87,12 +87,12 @@ describe('SMS node', () => {
 		).toBe('Send or reply with an SMS');
 	});
 
-	it('offers Group, Text, Image or File and Voice Note, without caption or album', () => {
+	it('offers Group, Text, Image or File and Voice Note, and a caption sent as the MMS text, without album', () => {
 		expect(values(prop(description.properties, 'sendTo'))).toEqual(['contact', 'group', 'conversation']);
 		expect(values(prop(description.properties, 'contentKind'))).toEqual(['text', 'file', 'voice']);
 		const names = description.properties.map((property) => property.name);
 		expect(names).toContain('recipients');
-		expect(names).not.toContain('caption');
+		expect(names).toContain('caption');
 		expect(names).not.toContain('albumBinaryProperties');
 	});
 

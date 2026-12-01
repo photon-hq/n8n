@@ -44,7 +44,10 @@ function executeContext(
 	const assertBinaryData = vi.fn((_itemIndex: number, name: string) => {
 		const binary = binaries[name];
 		if (!binary) throw new Error(`No binary data "${name}"`);
-		return { data: '', mimeType: 'application/octet-stream', ...binary } as IBinaryData;
+		// A fixture that declares `bytes` stands for a file n8n stored (it has an id), whose size is
+		// trusted; in-memory data is measured instead.
+		const stored = binary.bytes !== undefined && binary.id === undefined ? { id: 'filesystem-v2:test' } : {};
+		return { data: '', mimeType: 'application/octet-stream', ...stored, ...binary } as IBinaryData;
 	});
 	const getBinaryDataBuffer = vi.fn(async () => Buffer.from('bytes'));
 	Object.assign(fake.ctx, {
@@ -347,13 +350,13 @@ describe('Telegram limits', () => {
 	it('allows captions up to 1024 UTF-16 code units', async () => {
 		await expect(check({ kind: 'file', caption: 'a'.repeat(1024) })).resolves.toBeUndefined();
 		await expect(check({ kind: 'file', caption: 'a'.repeat(1025) })).rejects.toThrow(
-			'The caption is 1025 characters long. Telegram allows up to 1024.',
+			'The caption is 1025 characters long, counting emoji and some symbols as 2. Telegram allows up to 1024.',
 		);
 		// An emoji is two code units.
 		await expect(check({ kind: 'album', caption: '\u{1F600}'.repeat(513), binaryProperties: ['a', 'b'] }, {
 			a: { bytes: 1 },
 			b: { bytes: 1 },
-		})).rejects.toThrow('The caption is 1026 characters long.');
+		})).rejects.toThrow('The caption is 1026 characters long, counting emoji and some symbols as 2.');
 	});
 
 	it('refuses a caption on a voice note', async () => {

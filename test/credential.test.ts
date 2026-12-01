@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PhotonOAuth2Api } from '../credentials/PhotonOAuth2Api.credentials';
+import {
+	HTTPS_URL,
+	LOCAL_HTTP_URL,
+	PhotonOAuth2Api,
+} from '../credentials/PhotonOAuth2Api.credentials';
 import { DEFAULT_API_BASE_URL } from '../nodes/shared/constants';
 
 const credential = new PhotonOAuth2Api();
@@ -49,6 +53,23 @@ describe('PhotonOAuth2Api credential', () => {
 		}
 		// The editor shows the picker for types that set this flag.
 		expect(credential).not.toHaveProperty('dynamicClientRegistration');
+	});
+
+	it('only lets the Custom API URL be https, or http on localhost, so the token never travels in clear', () => {
+		const accepted = (url: string) => HTTPS_URL.test(url) || LOCAL_HTTP_URL.test(url);
+		for (const url of ['https://api.staging.photon.codes', 'http://localhost:3000', 'http://127.0.0.1', 'http://[::1]:8080']) {
+			expect(accepted(url)).toBe(true);
+		}
+		for (const url of ['http://evil.example', 'http://localhost.evil.com', 'ftp://x', 'https://', 'http://127.0.0.1.evil.com']) {
+			expect(accepted(url)).toBe(false);
+		}
+		// Both the discovery URL and the connection test apply these patterns, and fall back to a
+		// host that can't resolve for anything else.
+		for (const expression of [String(property('serverUrl')?.default), String(credential.test.request.baseURL)]) {
+			expect(expression).toContain(String(HTTPS_URL));
+			expect(expression).toContain(String(LOCAL_HTTP_URL));
+			expect(expression).toContain('"https://custom-api-url-must-use-https.invalid"');
+		}
 	});
 
 	it('declares the Photon API scopes', () => {

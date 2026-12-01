@@ -224,6 +224,9 @@ describe('toNodeApiError', () => {
 		const error = toNodeApiError(node, n8nHttpError(400, body));
 		expect(error.description).not.toContain(LEAK_CANARY);
 		expect(error.description).toContain('Bearer [redacted]');
+		// Nowhere on the error, including the problem body it keeps as errorResponse.
+		expect(JSON.stringify(error.errorResponse)).not.toContain(LEAK_CANARY);
+		expect(JSON.stringify({ ...error, message: error.message })).not.toContain(LEAK_CANARY);
 	});
 });
 

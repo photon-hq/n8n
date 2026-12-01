@@ -300,6 +300,16 @@ export function pruneValidationIssues(
 	});
 }
 
+/** redact() applied to every string in a JSON value, so a token in any field is removed. */
+function redactDeep(value: unknown): unknown {
+	if (typeof value === 'string') return redact(value);
+	if (Array.isArray(value)) return value.map(redactDeep);
+	if (isObject(value)) {
+		return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, redactDeep(entry)]));
+	}
+	return value;
+}
+
 function validationIssues(problem: PhotonProblem): string | undefined {
 	const raw = problem.issues;
 	if (!Array.isArray(raw) || raw.length === 0) return undefined;
@@ -398,8 +408,8 @@ export function toNodeApiError(
 	// The problem body (or a minimal stand-in) is the error response: it holds no request
 	// headers, so the access token can't reach the error output.
 	const errorResponse: JsonObject = problem
-		? (problem as unknown as JsonObject)
-		: { message, ...(status !== undefined ? { status } : {}) };
+		? (redactDeep(problem) as JsonObject)
+		: { message: redact(message), ...(status !== undefined ? { status } : {}) };
 
 	return new NodeApiError(node, errorResponse, {
 		message: redact(message),

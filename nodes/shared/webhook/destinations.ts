@@ -25,6 +25,7 @@ interface RemoteDestination {
 	enabledEvents: string[];
 	status?: string;
 	deletedAt?: string | null;
+	apiVersion?: string;
 }
 
 interface CreateDestinationResponse {
@@ -210,7 +211,11 @@ function pathFromWebhookSegment(path: string, webhookId: string): string | undef
  *       database clone of production (same key, same tag, same static data) on another host
  *       would otherwise delete production's live destination. After a public host change the old
  *       destination is left as an orphan, which only collects failed deliveries.
- *    b. Duplicate: its origin and path equal the current URL's exactly, whatever its tag.
+ *    b. Duplicate: its origin and path equal the current URL's exactly, and it carries this
+ *       instance's tag (or both it and this instance are untagged). A same-URL destination of
+ *       another instance is never deleted: a clone of production that kept production's
+ *       WEBHOOK_URL would otherwise replace production's live destination with one whose secret
+ *       production doesn't know. createDestination reports it as a conflict instead.
  *    c. Dev host: its name carries this instance's tag, its host is localhost, a private address
  *       or a dev tunnel (URLs that change on restart), and its path equals the current path exactly.
  *
@@ -253,8 +258,31 @@ export function isStaleOwnDestination(
 		}
 	}
 	if (candidatePath !== currentPath) return false;
-	if (candidate.origin === current.origin) return true;
+	if (candidate.origin === current.origin) {
+		return sameInstance || (tag === undefined && remote.name.startsWith(UNTAGGED_NAME_PREFIX));
+	}
 	return sameInstance && isDevHost(candidate.hostname);
+}
+
+/**
+ * A destination this package created for exactly the current URL (same origin and path) that
+ * isStaleOwnDestination may not delete: another n8n instance's, or one whose instance is unknown.
+ * Creating a second destination for the URL would sign each event twice with different secrets.
+ */
+function isConflictingDestination(
+	remote: Pick<RemoteDestination, 'destinationId' | 'name' | 'url'>,
+	currentUrl: string,
+	webhookId: string | undefined,
+	storedId: string | undefined,
+	tag: string | undefined,
+): boolean {
+	if (!isOwnName(remote.name)) return false;
+	const current = parseUrl(currentUrl);
+	const candidate = parseUrl(remote.url);
+	if (!current || !candidate) return false;
+	if (candidate.origin !== current.origin) return false;
+	if (trimSlash(candidate.pathname) !== trimSlash(current.pathname)) return false;
+	return !isStaleOwnDestination(remote, currentUrl, webhookId, storedId, tag);
 }
 
 /**
@@ -365,6 +393,21 @@ async function deleteStaleDestinations(
 		{ method: 'GET', path: destinationsPath(projectId), qs: { pageSize: 100 } },
 		'destinations',
 	);
+	const conflict = candidates.find(
+		(remote) => !remote.deletedAt && isConflictingDestination(remote, url, webhookId, stored?.id, tag),
+	);
+	if (conflict) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			'Another n8n instance already receives Photon events at this webhook URL.',
+			{
+				description:
+					`The Photon destination "${conflict.name}" (${conflict.destinationId}) in this project already sends to ${url}. ` +
+					'If that n8n instance is gone, delete the destination in the Photon Dashboard under Webhooks, then activate the workflow again. ' +
+					'If it is still running, give this n8n instance its own WEBHOOK_URL.',
+			},
+		);
+	}
 	const deletions: Array<{ projectId: string; id: string }> = candidates
 		.filter((remote) => isStaleOwnDestination(remote, url, webhookId, stored?.id, tag))
 		.map((remote) => ({ projectId, id: remote.destinationId }));
@@ -424,6 +467,13 @@ export async function createDestination(
 
 	const staticData = ctx.getWorkflowStaticData('node');
 	const stored = getStoredDestination(staticData);
+	// Only the events changed: update the working destination in place, which keeps its secret,
+	// rather than delete it and depend on the create that follows.
+	const updated = stored ? await updateEvents(ctx, stored, url, args) : undefined;
+	if (updated) {
+		staticData[STORED_DESTINATION_KEY] = updated as unknown as IDataObject;
+		return updated;
+	}
 	await deleteStaleDestinations(ctx, args.projectId, url, stored);
 	// Whatever was stored is either deleted now or belongs elsewhere; never reuse its secret.
 	delete staticData[STORED_DESTINATION_KEY];
@@ -451,6 +501,40 @@ export async function createDestination(
 	};
 	staticData[STORED_DESTINATION_KEY] = destination as unknown as IDataObject;
 	return destination;
+}
+
+/**
+ * PATCHes the events of the stored destination when it still serves this node as it is: same
+ * project and URL, live (not deleted or disabled), on API_VERSION (which a PATCH can't change) and
+ * named by this package. Returns the destination to store, or undefined when it must be replaced.
+ */
+async function updateEvents(
+	ctx: IHookFunctions,
+	stored: StoredDestination,
+	url: string,
+	args: { projectId: string; events: string[] },
+): Promise<StoredDestination | undefined> {
+	if (stored.projectId !== args.projectId || stored.url !== url) return undefined;
+	const remote = await getRemote(ctx, stored.projectId, stored.id);
+	if (
+		!remote ||
+		remote.deletedAt ||
+		remote.status === 'disabled' ||
+		remote.url !== url ||
+		remote.apiVersion !== API_VERSION ||
+		!isOwnName(remote.name)
+	) {
+		return undefined;
+	}
+	if (!Array.isArray(remote.enabledEvents) || !sameEvents(remote.enabledEvents, args.events)) {
+		await photonRequest(ctx, {
+			method: 'PATCH',
+			path: destinationPath(stored.projectId, stored.id),
+			idempotencyKey: randomUUID(),
+			body: { enabledEvents: args.events },
+		});
+	}
+	return { ...stored, events: [...args.events] };
 }
 
 /**

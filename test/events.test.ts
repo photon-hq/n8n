@@ -7,7 +7,10 @@ import {
 	FAILURE_REASONS,
 	flattenEvent,
 	isOwnMessage,
+	failureReason,
 	markSeen,
+	SEEN_WEBHOOK_IDS_MAX,
+	SEEN_WEBHOOK_RETENTION_MS,
 } from '../nodes/shared/webhook/events';
 
 // Fixtures follow the @photon-hq/contracts 2026-07-01 event vectors and the staging OpenAPI
@@ -518,11 +521,13 @@ describe('EVENT_TYPES', () => {
 });
 
 describe('markSeen', () => {
+	const ids = (data: IDataObject) => (data.seenWebhooks as Array<[string, number]>).map(([id]) => id);
+
 	it('returns false the first time and true after', () => {
 		const data: IDataObject = {};
 		expect(markSeen(data, 'a')).toBe(false);
 		expect(markSeen(data, 'a')).toBe(true);
-		expect(data.seenWebhookIds).toEqual(['a']);
+		expect(ids(data)).toEqual(['a']);
 	});
 
 	it('evicts the least recently seen id past the cap', () => {
@@ -532,18 +537,44 @@ describe('markSeen', () => {
 		markSeen(data, 'c', 3);
 		markSeen(data, 'a', 3); // refresh a: b is now the oldest
 		expect(markSeen(data, 'd', 3)).toBe(false);
-		expect(data.seenWebhookIds).toEqual(['c', 'a', 'd']);
+		expect(ids(data)).toEqual(['c', 'a', 'd']);
 		expect(markSeen(data, 'b', 3)).toBe(false);
 		expect(markSeen(data, 'a', 3)).toBe(true);
 	});
 
-	it('caps at 500 by default and tolerates junk in static data', () => {
-		const data: IDataObject = { seenWebhookIds: [1, null, 'x'] as unknown as string[] };
-		expect(markSeen(data, 'x')).toBe(true);
-		for (let i = 0; i < 600; i++) markSeen(data, `id-${i}`);
-		const seen = data.seenWebhookIds as string[];
-		expect(seen).toHaveLength(500);
-		expect(seen[0]).toBe('id-100');
-		expect(seen[499]).toBe('id-599');
+	it("remembers an id through Photon's retry period, whatever came in between, then forgets it", () => {
+		const data: IDataObject = {};
+		const start = Date.parse('2026-12-01T00:00:00Z');
+		const hour = 60 * 60 * 1000;
+		markSeen(data, 'retried', SEEN_WEBHOOK_IDS_MAX, start);
+		// 1,500 other deliveries over four days: more than the old 500-id list kept.
+		for (let i = 0; i < 1500; i++) markSeen(data, `id-${i}`, SEEN_WEBHOOK_IDS_MAX, start + i * 230_000);
+		expect(markSeen(data, 'retried', SEEN_WEBHOOK_IDS_MAX, start + 4 * 24 * hour)).toBe(true);
+		// Past the retention, ids are dropped.
+		const later = start + 4 * 24 * hour + SEEN_WEBHOOK_RETENTION_MS;
+		expect(markSeen(data, 'id-0', SEEN_WEBHOOK_IDS_MAX, later)).toBe(false);
+		expect(ids(data)).toEqual(['id-0']);
+	});
+
+	it('keeps ids from the old list as seen, and tolerates junk in static data', () => {
+		const data: IDataObject = {
+			seenWebhookIds: [1, null, 'x'] as unknown as string[],
+			seenWebhooks: [['ok', 5], 'junk', ['bad', 'time']] as unknown as IDataObject[],
+		};
+		const now = 10;
+		expect(markSeen(data, 'x', SEEN_WEBHOOK_IDS_MAX, now)).toBe(true);
+		expect(data.seenWebhookIds).toBeUndefined();
+		expect(markSeen(data, 'ok', SEEN_WEBHOOK_IDS_MAX, now)).toBe(true);
+		for (let i = 0; i < SEEN_WEBHOOK_IDS_MAX + 100; i++) markSeen(data, `id-${i}`, SEEN_WEBHOOK_IDS_MAX, now);
+		expect(ids(data)).toHaveLength(SEEN_WEBHOOK_IDS_MAX);
+		expect(ids(data)[0]).toBe('id-100');
+	});
+});
+
+describe('failureReason', () => {
+	it('never returns inherited Object members for unknown codes', () => {
+		expect(failureReason('constructor', 'imessage', 'Photon said no')).toBe('Photon said no');
+		expect(failureReason('toString', 'not_a_platform')).toBe('toString');
+		expect(failureReason('message_expired', '__proto__')).toMatch(/expired/);
 	});
 });

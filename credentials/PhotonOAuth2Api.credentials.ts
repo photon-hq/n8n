@@ -9,11 +9,28 @@ const SCOPES =
 	'openid offline_access organization:read organization:read_projects project:read project:write platforms:read platforms:write';
 
 /**
- * The API URL from the credential: the Custom API URL when "Use Custom API URL" is on (trimmed,
- * no trailing slash), else Photon.
+ * Stands in for a Custom API URL that isn't https (or http on localhost). The `.invalid` top-level
+ * domain never resolves (RFC 2606), so neither registration nor the connection test can send the
+ * token anywhere, and the DNS error names the problem.
  */
-const apiUrlExpression = (source: string) =>
-	`={{ (String((${source}["useCustomApiUrl"] && ${source}["customApiUrl"]) || "").trim() || "${API_URL}").replace(/\\/+$/, "") }}`;
+const INVALID_API_URL = 'https://custom-api-url-must-use-https.invalid';
+
+/**
+ * The API URL from the credential, as an n8n expression over `source` ($self or $credentials):
+ * Photon when "Use Custom API URL" is off or the URL is empty; otherwise the Custom API URL,
+ * trimmed and without trailing slashes, if it is https, or http on localhost, 127.0.0.1 or [::1]
+ * (the same rule as apiBaseUrl in nodes/shared/transport.ts); anything else gives INVALID_API_URL.
+ */
+/** A Custom API URL the credential accepts: https, with a host. */
+export const HTTPS_URL = /^https:\/\/[^\s/?#]+/i;
+/** Or http on this machine, for a local Photon API. Same rule as apiBaseUrl in the nodes. */
+export const LOCAL_HTTP_URL = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i;
+
+const apiUrlExpression = (source: string) => {
+	const url = String.raw`String((${source}["useCustomApiUrl"] && ${source}["customApiUrl"]) || "").trim().replace(/\/+$/, "")`;
+	const allowed = `(${String(HTTPS_URL)}.test(${url}) || ${String(LOCAL_HTTP_URL)}.test(${url}))`;
+	return `={{ !${url} ? "${API_URL}" : ${allowed} ? ${url} : "${INVALID_API_URL}" }}`;
+};
 
 /**
  * Photon account, connected with OAuth and dynamic client registration: the user clicks Connect,
@@ -62,7 +79,7 @@ export class PhotonOAuth2Api implements ICredentialType {
 			default: '',
 			// Not required: n8n hides Connect until every required field is filled. Empty means Photon.
 			placeholder: API_URL,
-			description: `The address of the Photon API to connect to. Leave empty to use ${API_URL}.`,
+			description: `The https address of the Photon API to connect to. Leave empty to use ${API_URL}.`,
 			displayOptions: { show: { useCustomApiUrl: [true] } },
 		},
 		{

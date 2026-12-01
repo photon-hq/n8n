@@ -77,10 +77,11 @@ describe('Messaging (Photon) content and options follow the channel', () => {
 		expect(choices('options', { channel, sendTo: 'contact' })).toEqual(expected);
 	});
 
-	it('shows no caption when starting a conversation, as no such channel takes captions', () => {
-		for (const channel of ['imessage', 'sms', 'whatsapp_business']) {
-			expect(shown('caption', { channel, sendTo: 'contact', contentKind: 'file' })).toEqual([]);
+	it('shows a caption for files on iMessage and SMS, and none on WhatsApp, which sends no files', () => {
+		for (const channel of ['imessage', 'sms']) {
+			expect(shown('caption', { channel, sendTo: 'contact', contentKind: 'file' })).toHaveLength(1);
 		}
+		expect(shown('caption', { channel: 'whatsapp_business', sendTo: 'contact', contentKind: 'file' })).toEqual([]);
 	});
 
 	it('offers every channel\'s content and options when replying, as the conversation decides', () => {
@@ -230,5 +231,19 @@ describe('Find on Messaging (Photon)', () => {
 			handle: '+14155550123',
 			returnAll: true,
 		});
+	});
+});
+
+describe('Messaging (Photon) From for a reply without a resolved channel', () => {
+	it('offers the conversation line, and still asks for a channel when starting a conversation', async () => {
+		const methods = new PhotonMessaging().methods.loadOptions;
+		const ctx = {
+			getCurrentNodeParameter: (name: string) => (name === 'channel' ? '={{ $json.channel }}' : undefined),
+			getNode: () => ({ name: 'Messaging (Photon)' }),
+		} as never;
+		await expect(methods.getReplyLines.call(ctx)).resolves.toEqual([
+			expect.objectContaining({ name: 'Line in the Conversation (Automatic)', value: '' }),
+		]);
+		await expect(methods.getLines.call(ctx)).rejects.toThrow('Choose a channel first.');
 	});
 });

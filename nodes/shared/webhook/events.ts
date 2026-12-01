@@ -8,8 +8,17 @@ export const EVENT_TYPES = {
 	failed: 'message.failed',
 } as const;
 
-/** Default size of the webhook-id de-duplication LRU kept in static data. */
-export const SEEN_WEBHOOK_IDS_MAX = 500;
+/**
+ * How long an accepted webhook-id is remembered. Photon retries a delivery whose response was
+ * lost for up to four days, with the same id and a fresh signature, so ids are kept for five.
+ */
+export const SEEN_WEBHOOK_RETENTION_MS = 5 * 24 * 60 * 60 * 1000;
+
+/**
+ * Most webhook-ids kept, whatever their age. n8n saves the whole static data after each delivery,
+ * so it can't grow without bound; past this, the oldest id goes first.
+ */
+export const SEEN_WEBHOOK_IDS_MAX = 2000;
 
 /**
  * Friendly text for every `failure.code` in the 2026-07-01 messageFailureCatalog of
@@ -91,12 +100,14 @@ export function failureReason(
 	fallback?: string,
 ): string | undefined {
 	if (!code) return fallback;
-	return (
-		(platform ? PLATFORM_FAILURE_REASONS[platform]?.[code] : undefined) ??
-		FAILURE_REASONS[code] ??
-		fallback ??
-		code
-	);
+	// Own entries only: a code such as "constructor" must not find Object.prototype members.
+	const own = (catalog: Record<string, string> | undefined) =>
+		catalog && Object.prototype.hasOwnProperty.call(catalog, code) ? catalog[code] : undefined;
+	const platformCatalog =
+		platform && Object.prototype.hasOwnProperty.call(PLATFORM_FAILURE_REASONS, platform)
+			? PLATFORM_FAILURE_REASONS[platform]
+			: undefined;
+	return own(platformCatalog) ?? own(FAILURE_REASONS) ?? fallback ?? code;
 }
 
 type Obj = Record<string, unknown>;
@@ -296,23 +307,41 @@ export function isOwnMessage(event: PhotonEvent): boolean {
 }
 
 /**
- * Remembers recent webhook-ids in `staticData.seenWebhookIds` (LRU, max 500).
- * Returns true if the id was already seen.
+ * Remembers accepted webhook-ids in `staticData.seenWebhooks` as [id, seen-at in ms] pairs, oldest
+ * first, for SEEN_WEBHOOK_RETENTION_MS and at most `max` of them. Returns true if the id was
+ * already seen within that time. Ids from the old `seenWebhookIds` list are kept as seen now.
  */
 export function markSeen(
 	staticData: IDataObject,
 	webhookId: string,
 	max: number = SEEN_WEBHOOK_IDS_MAX,
+	now: number = Date.now(),
 ): boolean {
-	const seen = Array.isArray(staticData.seenWebhookIds)
-		? (staticData.seenWebhookIds as unknown[]).filter((id): id is string => typeof id === 'string')
-		: [];
-	const index = seen.indexOf(webhookId);
-	const wasSeen = index !== -1;
-	if (wasSeen) seen.splice(index, 1);
-	seen.push(webhookId);
+	const entries: Array<[string, number]> = [];
+	if (Array.isArray(staticData.seenWebhooks)) {
+		for (const entry of staticData.seenWebhooks as unknown[]) {
+			if (
+				Array.isArray(entry) &&
+				typeof entry[0] === 'string' &&
+				typeof entry[1] === 'number' &&
+				Number.isFinite(entry[1])
+			) {
+				entries.push([entry[0], entry[1]]);
+			}
+		}
+	}
+	if (Array.isArray(staticData.seenWebhookIds)) {
+		for (const id of staticData.seenWebhookIds as unknown[]) {
+			if (typeof id === 'string') entries.push([id, now]);
+		}
+		delete staticData.seenWebhookIds;
+	}
+	const fresh = entries.filter(([, seenAt]) => now - seenAt < SEEN_WEBHOOK_RETENTION_MS);
+	const wasSeen = fresh.some(([id]) => id === webhookId);
+	const kept = fresh.filter(([id]) => id !== webhookId);
+	kept.push([webhookId, now]);
 	const limit = Math.max(1, Math.floor(max));
-	if (seen.length > limit) seen.splice(0, seen.length - limit);
-	staticData.seenWebhookIds = seen;
+	if (kept.length > limit) kept.splice(0, kept.length - limit);
+	staticData.seenWebhooks = kept as unknown as IDataObject[];
 	return wasSeen;
 }

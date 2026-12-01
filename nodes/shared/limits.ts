@@ -69,7 +69,7 @@ export async function assertSendLimits(
 	}
 	if (caption && limits.maxCaptionLength !== undefined && caption.length > limits.maxCaptionLength) {
 		throw fail(
-			`The caption is ${caption.length} characters long. ${channel.displayName} allows up to ${limits.maxCaptionLength}.`,
+			`The caption is ${caption.length} characters long, counting emoji and some symbols as 2. ${channel.displayName} allows up to ${limits.maxCaptionLength}.`,
 			'Shorten the caption, or send the rest as a separate text message.',
 		);
 	}
@@ -155,9 +155,10 @@ async function binarySize(
 	binaryProperty: string,
 	binary: { data: string; id?: string; bytes?: number },
 ): Promise<number> {
-	if (typeof binary.bytes === 'number') return binary.bytes;
-	// In-memory binary data is base64 in `data`.
+	// In-memory binary data is base64 in `data`. Measure it rather than trust `bytes`, which a
+	// workflow step can leave stale after replacing `data`.
 	if (!binary.id && typeof binary.data === 'string') return Buffer.byteLength(binary.data, 'base64');
+	if (typeof binary.bytes === 'number') return binary.bytes;
 	const bytes = await ctx.helpers.getBinaryDataBuffer(itemIndex, binaryProperty);
 	return bytes.length;
 }

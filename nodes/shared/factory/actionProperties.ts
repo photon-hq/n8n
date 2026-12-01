@@ -279,13 +279,20 @@ export function buildActionProperties(
 				name: 'caption',
 				type: 'string',
 				default: '',
-				description: 'Text shown under the file or album',
+				description: 'Text sent with the file or album: under it on Telegram, as its own message on iMessage, in the same MMS on SMS',
 				displayOptions: {
 					show: { resource: ['message'], operation: ['send'], contentKind: ['file', 'album'] },
 				},
 			},
 			'newConversation',
-			(subset) => (subset.some((channel) => channel.captions) ? {} : undefined),
+			// iMessage sends the caption as a text right after the file and SMS as the MMS text part, so
+			// every channel that sends files takes one, not only those that show it under the file.
+			(subset) =>
+				subset.some((channel) =>
+					channel.contentKinds.some((kind) => kind === 'file' || kind === 'album'),
+				)
+					? {}
+					: undefined,
 		),
 		...perChannel(
 			{

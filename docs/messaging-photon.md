@@ -100,7 +100,7 @@ Each channel still has its own rules. A reply that breaks one fails with a clear
 
 ## Messaging (Photon) node reference
 
-The node has three operations: **Message** > **Send**, **Get** and **Get Many**. For contacts on a shared line, use the channel node (for example **iMessage** > **Contact** > **Add**).
+The node has **Message** > **Send**, **Get** and **Get Many**, **Contact** > **Find** and **Conversation** > **Find**. To add contacts to a shared line, use the channel node (**iMessage** > **Contact** > **Add**).
 
 ### Common fields
 

@@ -364,17 +364,94 @@ describe('createDestination', () => {
 	});
 });
 
+describe('createDestination: another instance at the same URL', () => {
+	it("refuses to replace another instance's destination for this URL, and deletes nothing", async () => {
+		const { ctx, staticData } = makeCtx();
+		paginate.mockResolvedValue([
+			remote('pho_whd_clone_of_prod', URL_PROD, OTHER_INSTANCE_NAME),
+			remote('pho_whd_tunnel', `https://abc.trycloudflare.com/webhook/${WEBHOOK_ID}/webhook`),
+		]);
+		const error = await createDestination(ctx, { projectId: PROJECT, events: EVENTS }).catch(
+			(e) => e,
+		);
+		expect(error).toBeInstanceOf(NodeOperationError);
+		expect(error.message).toMatch(/Another n8n instance already receives Photon events/);
+		expect(error.description).toContain('pho_whd_clone_of_prod');
+		expect(error.description).toMatch(/Photon Dashboard/);
+		expect(calls('DELETE')).toHaveLength(0);
+		expect(calls('POST')).toHaveLength(0);
+		expect(staticData.destination).toBeUndefined();
+	});
+});
+
+describe('createDestination: events changed', () => {
+	const NEW_EVENTS = ['message.received', 'message.delivered', 'message.failed'];
+
+	it('updates the events of the working destination in place and keeps its secret', async () => {
+		const { ctx, staticData } = makeCtx({ staticData: { destination: stored() } });
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.method === 'GET' ? remote('pho_whd_stored', URL_PROD) : {},
+		);
+
+		const result = await createDestination(ctx, { projectId: PROJECT, events: NEW_EVENTS });
+
+		const [patch] = calls('PATCH');
+		expect(patch.path).toBe(`/v1/projects/${PROJECT}/webhooks/destinations/pho_whd_stored`);
+		expect(patch.body).toEqual({ enabledEvents: NEW_EVENTS });
+		expect(patch.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+		expect(calls('DELETE')).toHaveLength(0);
+		expect(calls('POST')).toHaveLength(0);
+		expect(paginate).not.toHaveBeenCalled();
+		expect(result).toEqual({ ...stored(), events: NEW_EVENTS });
+		expect(staticData.destination).toEqual(result);
+	});
+
+	it('keeps the stored destination when the PATCH fails, instead of deleting it first', async () => {
+		const { ctx, staticData } = makeCtx({ staticData: { destination: stored() } });
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) => {
+			if (options.method === 'GET') return remote('pho_whd_stored', URL_PROD);
+			if (options.method === 'PATCH') throw httpError(500);
+			return {};
+		});
+		await expect(
+			createDestination(ctx, { projectId: PROJECT, events: NEW_EVENTS }),
+		).rejects.toBeDefined();
+		expect(calls('DELETE')).toHaveLength(0);
+		expect(staticData.destination).toEqual(stored());
+	});
+
+	it('replaces the destination when it is disabled or on another API version', async () => {
+		for (const extra of [{ status: 'disabled' }, { apiVersion: '2025-01-01' }]) {
+			request.mockReset();
+			paginate.mockReset();
+			const { ctx, staticData } = makeCtx({ staticData: { destination: stored() } });
+			paginate.mockResolvedValue([remote('pho_whd_stored', URL_PROD, NAME, extra)]);
+			request.mockImplementation(async (_ctx, options: PhotonRequestOptions) => {
+				if (options.method === 'GET') return remote('pho_whd_stored', URL_PROD, NAME, extra);
+				if (options.method === 'POST') {
+					return { destination: remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
+				}
+				return {};
+			});
+			await createDestination(ctx, { projectId: PROJECT, events: NEW_EVENTS });
+			expect(calls('PATCH')).toHaveLength(0);
+			expect(calls('DELETE').map((c) => c.path.split('/').pop())).toEqual(['pho_whd_stored']);
+			expect((staticData.destination as StoredDestination).id).toBe('pho_whd_new');
+		}
+	});
+});
+
 describe('deleteDestination', () => {
 	it('deletes the stored destination and clears static data', async () => {
 		const { ctx, staticData } = makeCtx({
-			staticData: { destination: stored(), seenWebhookIds: ['a'] },
+			staticData: { destination: stored(), seenWebhooks: [['a', 1]] },
 		});
 		request.mockResolvedValueOnce(remote('pho_whd_stored', URL_PROD));
 		expect(await deleteDestination(ctx)).toBe(true);
 		expect(calls('DELETE')[0].path).toBe(
 			`/v1/projects/${PROJECT}/webhooks/destinations/pho_whd_stored`,
 		);
-		expect(staticData).toEqual({ seenWebhookIds: ['a'] });
+		expect(staticData).toEqual({ seenWebhooks: [['a', 1]] });
 	});
 
 	it('forgets, but never deletes, a destination stored for another URL (a copied workflow)', async () => {
@@ -513,15 +590,23 @@ describe('isStaleOwnDestination / isDevHost', () => {
 		).toBe(false);
 	});
 
-	it('deletes an exact duplicate of the current URL whatever its tag', () => {
-		for (const name of [NAME, OTHER_INSTANCE_NAME, UNTAGGED_NAME]) {
+	it("deletes an exact duplicate of the current URL only when it is this instance's", () => {
+		expect(
+			isStaleOwnDestination(remote('x', URL_PROD, NAME), URL_PROD, WEBHOOK_ID, undefined, TAG),
+		).toBe(true);
+		// Another instance's, or one whose instance is unknown: never deleted.
+		for (const name of [OTHER_INSTANCE_NAME, UNTAGGED_NAME]) {
 			expect(
 				isStaleOwnDestination(remote('x', URL_PROD, name), URL_PROD, WEBHOOK_ID, undefined, TAG),
-			).toBe(true);
+			).toBe(false);
 		}
+		// An instance without an ID can only recognise untagged destinations.
+		expect(
+			isStaleOwnDestination(remote('x', URL_PROD, UNTAGGED_NAME), URL_PROD, WEBHOOK_ID, undefined, undefined),
+		).toBe(true);
 		expect(
 			isStaleOwnDestination(remote('x', URL_PROD), URL_PROD, WEBHOOK_ID, undefined, undefined),
-		).toBe(true);
+		).toBe(false);
 	});
 
 	it('never deletes across test and production URLs', () => {

@@ -266,7 +266,10 @@ const executionCaches = new Map<string, ExecutionCache>();
 const MAX_CACHED_EXECUTIONS = 4;
 
 function executionCache(ctx: IExecuteFunctions): ExecutionCache {
-	const executionId = ctx.getExecutionId() ?? '';
+	// Per execution and credential: nodes using credentials for different Photon APIs (a Custom
+	// API URL) must not share user or conversation lookups.
+	const credentialId = ctx.getNode().credentials?.photonOAuth2Api?.id ?? '';
+	const executionId = `${ctx.getExecutionId() ?? ''}|${credentialId}`;
 	let cache = executionCaches.get(executionId);
 	if (!cache) {
 		cache = {

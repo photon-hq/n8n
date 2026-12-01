@@ -60,3 +60,14 @@ describe('itemIdempotencyKey', () => {
 		expect(() => itemIdempotencyKey(ctx, 0, 'message.send')).toThrow(NodeOperationError);
 	});
 });
+
+describe('custom idempotency key length', () => {
+	it('allows 240 characters for every step, and refuses 241 even where the API would take it', () => {
+		const ok = 'k'.repeat(240);
+		const { ctx: okCtx } = fakeContext([], { parameters: { 'options.idempotencyKey': ok } });
+		expect(itemIdempotencyKey(okCtx, 0, 'message.send')).toBe(ok);
+		expect(itemIdempotencyKey(okCtx, 0, 'message.send', 'attachment:9')).toBe(`${ok}:attachment:9`);
+		const { ctx } = fakeContext([], { parameters: { 'options.idempotencyKey': 'k'.repeat(241) } });
+		expect(() => itemIdempotencyKey(ctx, 0, 'message.send')).toThrow(NodeOperationError);
+	});
+});

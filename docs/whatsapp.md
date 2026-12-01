@@ -34,7 +34,7 @@ Reply within 24 hours of the contact's last message: see [The 24-hour window](#t
 | Message | Send | The text to send, up to 4096 characters after formatting. |
 | Options > Text Format | Send | **Plain Text** sends the text exactly as typed. **Markdown** turns bold, italic, strikethrough, code, lists and quotes into WhatsApp formatting; headings, links and tables become readable plain text. |
 | Options > Reply to Message ID | Send | Shows your message as a reply to an earlier message in the same conversation. |
-| Options > Idempotency Key | Send | Sends with the same key are delivered once. By default the node builds one from the execution, node and item, so **Retry on Fail** never sends twice. |
+| Options > Idempotency Key | Send | Sends with the same key are sent only once; it prevents duplicates, it doesn't guarantee delivery. By default the node builds one from the execution, node and item, so **Retry on Fail** never sends twice. |
 | Message ID | Get | Defaults to `{{ $json.messageId }}`. |
 | Return All, Limit | Get Many | Messages come back newest first. |
 | Filters | Get Many | **Conversation ID**, **Direction** (Received or Sent) and **Created After**. |
