@@ -155,6 +155,10 @@ Output:
 
 Lists the messages of one channel, the one in **Channel**, newest first. Same fields as [iMessage > Get Many](imessage.md#message--get-many): **Return All**, **Limit**, and **Filters** > **Conversation ID**, **Direction**, **Created After**.
 
+### Contact > Find and Conversation > Find
+
+Look up a contact, or the conversations they are in, by phone number or email on the channel in **Channel**. Same fields and output as [iMessage > Contact > Find](imessage.md#contact--find) and [iMessage > Conversation > Find](imessage.md#conversation--find). Telegram has no Find: its chats can't be looked up by phone number or email.
+
 ## Messaging (Photon) Trigger reference
 
 | Field | Description |

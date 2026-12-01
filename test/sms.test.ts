@@ -32,7 +32,13 @@ function sendOptionNames(properties: INodeProperties[]): string[] {
 describe('SMS channel definition', () => {
 	it('describes SMS and is listed in ALL_CHANNELS after iMessage', () => {
 		expect(SMS.platform).toBe('sms');
-		expect(SMS.operations).toEqual(['message.send', 'message.get', 'message.getAll']);
+		expect(SMS.operations).toEqual([
+			'message.send',
+			'message.get',
+			'message.getAll',
+			'contact.find',
+			'conversation.find',
+		]);
 		expect(SMS.contentKinds).toEqual(['text', 'file', 'voice']);
 		expect(SMS.groups).toBe(true);
 		expect(SMS.maxRecipients).toBe(8);
@@ -70,10 +76,12 @@ describe('SMS node', () => {
 		expect(description.description).toMatch(/fall back to SMS/);
 	});
 
-	it('offers Send, Get and Get Many, and no other resource', () => {
+	it('offers Send, Get and Get Many on messages, and Find on contacts and conversations', () => {
 		const operation = prop(description.properties, 'operation', 'message');
 		expect(values(operation)).toEqual(['send', 'get', 'getAll']);
-		expect(values(prop(description.properties, 'resource'))).toEqual(['message']);
+		expect(values(prop(description.properties, 'resource'))).toEqual(['message', 'contact', 'conversation']);
+		expect(values(prop(description.properties, 'operation', 'contact'))).toEqual(['find']);
+		expect(values(prop(description.properties, 'operation', 'conversation'))).toEqual(['find']);
 		expect(
 			(operation.options as INodePropertyOptions[]).find((option) => option.value === 'send')?.action,
 		).toBe('Send or reply with an SMS');
@@ -86,7 +94,6 @@ describe('SMS node', () => {
 		expect(names).toContain('recipients');
 		expect(names).not.toContain('caption');
 		expect(names).not.toContain('albumBinaryProperties');
-		expect(names).not.toContain('handle');
 	});
 
 	it('hides Reply to Message ID', () => {

@@ -198,3 +198,37 @@ describe('From', () => {
 		expect(issues?.parameters?.from).toBeUndefined();
 	});
 });
+
+describe('Find on Messaging (Photon)', () => {
+	const optionsOf = (name: string, resource?: string) =>
+		properties
+			.filter(
+				(p) =>
+					p.name === name &&
+					(resource === undefined ||
+						(p.displayOptions?.show?.resource as string[] | undefined)?.includes(resource)),
+			)
+			.flatMap((p) => (p.options as INodePropertyOptions[]).map((o) => o.value));
+
+	it('offers Find on contacts and conversations, and no shared-line or typing operations', () => {
+		expect(optionsOf('resource')).toEqual(['message', 'contact', 'conversation']);
+		expect(optionsOf('operation', 'contact')).toEqual(['find']);
+		expect(optionsOf('operation', 'conversation')).toEqual(['find']);
+	});
+
+	it('keeps the Find parameters when the workflow is saved', () => {
+		const values = withDefaults({
+			resource: 'conversation',
+			operation: 'find',
+			channel: 'imessage',
+			handle: '+14155550123',
+			returnAll: true,
+		});
+		expect(values).toMatchObject({
+			resource: 'conversation',
+			operation: 'find',
+			handle: '+14155550123',
+			returnAll: true,
+		});
+	});
+});

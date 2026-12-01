@@ -275,6 +275,28 @@ Removes a contact from your shared line and frees the seat.
 
 Output: `{ "handle": "...", "removed": true, "contactId": "..." }`. If the contact wasn't on your shared line, `removed` is `false` and `reason` says why. The node doesn't fail.
 
+### Contact > Find
+
+Looks up a contact by phone number or email. Read-only: nothing is created, so only contacts who already have a conversation in the project are found.
+
+| Field | Description |
+| --- | --- |
+| **Phone Number or Email** | The contact, in any common phone format. |
+
+Output: `{ "found": true, "contactId": "...", "handle": "+14155550123", "channel": "imessage", "latestConversationId": "..." }`. When the contact isn't found, `found` is `false` and the node doesn't fail.
+
+### Conversation > Find
+
+Lists the conversations a phone number or email is in, direct and group, most recently active first. Returns one item per conversation, or no items when there are none.
+
+| Field | Description |
+| --- | --- |
+| **Phone Number or Email** | The contact, in any common phone format. |
+| **Return All** | Whether to return every conversation. Default: off. |
+| **Limit** | How many to return when **Return All** is off. Default: 50. |
+
+Each item has `conversationId`, `channel`, `isGroup`, `contacts` (the people in it), `lines` (your project's numbers in it), `createdAt` and `updatedAt`. Pass `conversationId` to **Message** > **Send** with **Send To** set to **This Conversation**, or to **Get Many** as a filter.
+
 ## iMessage Trigger reference
 
 The trigger starts the workflow when a message arrives on one of your lines, or when a message you sent is delivered or fails.

@@ -10,6 +10,7 @@ import { SHARED_LINE, assertChannelHasLines } from '../pickers';
 import {
 	agentOfSpace,
 	assertRecipients,
+	getUser,
 	lineInSpace,
 	normalizeHandle,
 	otherParticipantHandles,
@@ -67,6 +68,12 @@ export async function executeAction(
 				case 'contact.add':
 				case 'contact.remove':
 					result = await changeContact(ctx, channels, operation, projectId, itemIndex);
+					break;
+				case 'contact.find':
+					result = await findContact(ctx, channels, projectId, itemIndex);
+					break;
+				case 'conversation.find':
+					result = await findConversations(ctx, channels, projectId, itemIndex);
 					break;
 				case 'conversation.typing':
 					result = await setTyping(ctx, channels, projectId, itemIndex);
@@ -671,6 +678,153 @@ function editContent(
 		description:
 			'Edit changes the text of a text message or the caption of a single file. To change anything else, delete the message and send a new one.',
 	});
+}
+
+// ── Find contacts and conversations ──────────────────────────────────────────
+
+interface StoredSpace extends SpaceInfo {
+	kind?: string;
+	createdAt?: string;
+	updatedAt?: string;
+}
+
+/**
+ * The channel a Find runs on, refusing one that can't look people up: the API matches phone
+ * numbers and emails only, so Telegram (usernames and numeric IDs) has no Find.
+ */
+function findChannel(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	operation: 'contact.find' | 'conversation.find',
+	itemIndex: number,
+): Platform {
+	const platform = selectedPlatform(ctx, channels, itemIndex);
+	const channel = channelFor(platform);
+	if (!channel?.operations.includes(operation)) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			`${channel?.displayName ?? platform} contacts and conversations can't be found by phone number or email.`,
+			{ itemIndex, description: 'Use the conversation ID from a trigger instead.' },
+		);
+	}
+	return platform;
+}
+
+/** The Find handle for the item, normalized for the channel (E.164, or a lowercased email). */
+function findHandle(ctx: IExecuteFunctions, platform: Platform, itemIndex: number): string {
+	const raw = ctx.getNodeParameter('handle', itemIndex, '') as string;
+	try {
+		return normalizeHandle(platform, raw);
+	} catch (error) {
+		throw toNodeOperationError(ctx, error, itemIndex);
+	}
+}
+
+/** Same handle, compared after normalizing; a handle that can't be normalized never matches. */
+function sameHandle(platform: Platform, candidate: unknown, handle: string): boolean {
+	if (typeof candidate !== 'string' || candidate === '') return false;
+	try {
+		return normalizeHandle(platform, candidate) === handle;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * GET /spaces filtered by a participant's phone or email on one channel, most recently active
+ * first. Read-only: nothing is created for a handle Photon hasn't seen.
+ */
+async function spacesWith(
+	ctx: IExecuteFunctions,
+	projectId: string,
+	platform: Platform,
+	handle: string,
+	limit?: number,
+): Promise<StoredSpace[]> {
+	return await photonPaginate<StoredSpace>(
+		ctx,
+		{
+			method: 'GET',
+			path: `/v1/projects/${encodeURIComponent(projectId)}/spaces`,
+			qs: {
+				participantHandle: handle,
+				platform,
+				orderBy: 'last_message_created_at',
+				order: 'desc',
+				pageSize: Math.min(limit ?? 100, 100),
+			},
+		},
+		'items',
+		limit,
+	);
+}
+
+/**
+ * Conversation > Find: the conversations a phone number or email is in on the channel, most
+ * recently active first. `contacts` are the people in it, `lines` the project's own numbers.
+ */
+async function findConversations(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+): Promise<IDataObject[]> {
+	const platform = findChannel(ctx, channels, 'conversation.find', itemIndex);
+	const handle = findHandle(ctx, platform, itemIndex);
+	const returnAll = ctx.getNodeParameter('returnAll', itemIndex, false) as boolean;
+	const limit = returnAll ? undefined : (ctx.getNodeParameter('limit', itemIndex, 50) as number);
+	const spaces = await spacesWith(ctx, projectId, platform, handle, limit);
+
+	const out: IDataObject[] = [];
+	for (const space of spaces) {
+		const contacts: string[] = [];
+		const lines: string[] = [];
+		for (const userId of space.participantIds ?? []) {
+			const user = await getUser(ctx, projectId, userId);
+			if (typeof user.handle !== 'string' || user.handle === '') continue;
+			(user.kind === 'agent' ? lines : contacts).push(user.handle);
+		}
+		out.push({
+			conversationId: space.id,
+			channel: space.platform,
+			isGroup: space.kind === 'group',
+			contacts,
+			lines,
+			createdAt: space.createdAt,
+			updatedAt: space.updatedAt,
+		});
+	}
+	return out;
+}
+
+/**
+ * Contact > Find: the contact with this phone number or email on the channel. Read-only, so a
+ * contact is only found once it is in a conversation of the project; otherwise `found` is false.
+ */
+async function findContact(
+	ctx: IExecuteFunctions,
+	channels: ChannelDefinition[],
+	projectId: string,
+	itemIndex: number,
+): Promise<IDataObject> {
+	const platform = findChannel(ctx, channels, 'contact.find', itemIndex);
+	const handle = findHandle(ctx, platform, itemIndex);
+	// The most recently active conversations first; a direct one names the contact as soon as any.
+	const spaces = await spacesWith(ctx, projectId, platform, handle, 20);
+	for (const space of spaces) {
+		for (const userId of space.participantIds ?? []) {
+			const user = await getUser(ctx, projectId, userId);
+			if (user.kind === 'agent' || !sameHandle(platform, user.handle, handle)) continue;
+			return {
+				found: true,
+				contactId: user.id,
+				handle: user.handle,
+				channel: platform,
+				latestConversationId: space.id,
+			};
+		}
+	}
+	return { found: false, handle, channel: platform };
 }
 
 // ── Contacts on shared lines ──────────────────────────────────────────────────

@@ -6,7 +6,7 @@ Send and receive iMessage, WhatsApp, SMS and Telegram messages in n8n. Add the *
 
 | Node | What it does | Guide |
 | --- | --- | --- |
-| **iMessage** | Send iMessages, reply in a conversation, get messages, add contacts to your shared line. | [docs/imessage.md](docs/imessage.md) |
+| **iMessage** | Send iMessages, reply in a conversation, get messages, find contacts and conversations, add contacts to your shared line. | [docs/imessage.md](docs/imessage.md) |
 | **iMessage Trigger** | Starts a workflow when an iMessage arrives, is delivered or fails. | [docs/imessage.md](docs/imessage.md) |
 | **WhatsApp**, **WhatsApp Trigger** | The same for WhatsApp. | [docs/whatsapp.md](docs/whatsapp.md) |
 | **SMS**, **SMS Trigger** | The same for SMS. | [docs/sms.md](docs/sms.md) |

@@ -20,8 +20,14 @@ export function buildActionProperties(
 	const messageOps = (['send', 'get', 'getAll', 'markRead', 'edit', 'delete'] as const).filter(
 		(op) => has(`message.${op}`),
 	);
-	const contactOps = (['add', 'remove'] as const).filter((op) => has(`contact.${op}`));
-	const conversationOps = (['typing'] as const).filter((op) => has(`conversation.${op}`));
+	const contactOps = (['add', 'remove', 'find'] as const).filter((op) => has(`contact.${op}`));
+	const assignmentOps = contactOps.filter((op) => op !== 'find');
+	const conversationOps = (['find', 'typing'] as const).filter((op) => has(`conversation.${op}`));
+	// The handle a Find looks up: the channel's own placeholder on a single-channel node.
+	const findPlaceholder = single?.toPlaceholder ?? '+14155550123';
+	const findHandleName = channels.some((channel) => channel.platform === 'imessage')
+		? 'Phone Number or Email'
+		: 'Phone Number';
 
 	const resources: INodePropertyOptions[] = [{ name: 'Message', value: 'message' }];
 	if (contactOps.length) resources.push({ name: 'Contact', value: 'contact' });
@@ -79,34 +85,34 @@ export function buildActionProperties(
 		},
 	);
 
-	if (contactOps.length) {
-		properties.push({
-			displayName: 'Operation',
-			name: 'operation',
-			type: 'options',
-			noDataExpression: true,
-			displayOptions: { show: { resource: ['contact'] } },
-			options: contactOps.map((op) => CONTACT_OPERATIONS[op]),
-			default: 'add',
-		});
+	// The first operation is the default. n8n's linter wants literal defaults, hence two branches.
+	const contactOperation: INodeProperties = {
+		displayName: 'Operation',
+		name: 'operation',
+		type: 'options',
+		noDataExpression: true,
+		displayOptions: { show: { resource: ['contact'] } },
+		options: contactOps.map((op) => CONTACT_OPERATIONS[op]),
+		default: 'add',
+	};
+	if (assignmentOps.length) {
+		properties.push(contactOperation);
+	} else if (contactOps.length) {
+		properties.push({ ...contactOperation, default: 'find' });
 	}
-	if (conversationOps.length) {
-		properties.push({
-			displayName: 'Operation',
-			name: 'operation',
-			type: 'options',
-			noDataExpression: true,
-			displayOptions: { show: { resource: ['conversation'] } },
-			options: [
-				{
-					name: 'Show Typing',
-					value: 'typing',
-					action: 'Show or hide typing in a conversation',
-					description: 'Show or hide the typing indicator',
-				},
-			],
-			default: 'typing',
-		});
+	const conversationOperation: INodeProperties = {
+		displayName: 'Operation',
+		name: 'operation',
+		type: 'options',
+		noDataExpression: true,
+		displayOptions: { show: { resource: ['conversation'] } },
+		options: conversationOps.map((op) => CONVERSATION_OPERATIONS[op]),
+		default: 'find',
+	};
+	if (conversationOps.includes('find')) {
+		properties.push(conversationOperation);
+	} else if (conversationOps.length) {
+		properties.push({ ...conversationOperation, default: 'typing' });
 	}
 
 	if (single?.sendNotice) {
@@ -383,8 +389,22 @@ export function buildActionProperties(
 		},
 	);
 
+	// ── Contacts: Find ─────────────────────────────────────────────────────────
+	if (contactOps.includes('find')) {
+		properties.push({
+			displayName: findHandleName,
+			name: 'handle',
+			type: 'string',
+			default: '',
+			required: true,
+			placeholder: findPlaceholder,
+			description: 'The contact to look up. Only contacts with a conversation in this project are found.',
+			displayOptions: on('contact', ['find']),
+		});
+	}
+
 	// ── Contacts (shared-line assignments) ─────────────────────────────────────
-	if (contactOps.length) {
+	if (assignmentOps.length) {
 		properties.push(
 			{
 				displayName: 'Phone Number or Email',
@@ -394,7 +414,7 @@ export function buildActionProperties(
 				required: true,
 				placeholder: '+14155550123',
 				description: 'The contact to add to, or remove from, your shared line',
-				displayOptions: on('contact', [...contactOps]),
+				displayOptions: on('contact', [...assignmentOps]),
 			},
 			{
 				displayName: 'Additional Fields',
@@ -419,8 +439,42 @@ export function buildActionProperties(
 		);
 	}
 
+	// ── Conversations: Find ────────────────────────────────────────────────────
+	if (conversationOps.includes('find')) {
+		properties.push(
+			{
+				displayName: findHandleName,
+				name: 'handle',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: findPlaceholder,
+				description:
+					'Find the conversations this contact is in, direct and group, most recently active first',
+				displayOptions: on('conversation', ['find']),
+			},
+			{
+				displayName: 'Return All',
+				name: 'returnAll',
+				type: 'boolean',
+				default: false,
+				description: 'Whether to return all results or only up to a given limit',
+				displayOptions: on('conversation', ['find']),
+			},
+			{
+				displayName: 'Limit',
+				name: 'limit',
+				type: 'number',
+				typeOptions: { minValue: 1 },
+				default: 50,
+				description: 'Max number of results to return',
+				displayOptions: { show: { resource: ['conversation'], operation: ['find'], returnAll: [false] } },
+			},
+		);
+	}
+
 	// ── Conversation typing ────────────────────────────────────────────────────
-	if (conversationOps.length) {
+	if (conversationOps.includes('typing')) {
 		properties.push(
 			{
 				displayName: 'Conversation ID',
@@ -574,7 +628,28 @@ const MESSAGE_OPERATIONS: Record<string, (single?: ChannelDefinition) => INodePr
 	}),
 };
 
+const CONVERSATION_OPERATIONS: Record<string, INodePropertyOptions> = {
+	find: {
+		name: 'Find',
+		value: 'find',
+		action: 'Find conversations with a contact',
+		description: 'Find the conversations a phone number or email is in, newest activity first',
+	},
+	typing: {
+		name: 'Show Typing',
+		value: 'typing',
+		action: 'Show or hide typing in a conversation',
+		description: 'Show or hide the typing indicator',
+	},
+};
+
 const CONTACT_OPERATIONS: Record<string, INodePropertyOptions> = {
+	find: {
+		name: 'Find',
+		value: 'find',
+		action: 'Find a contact by phone number or email',
+		description: 'Look up a contact who has a conversation in this project',
+	},
 	add: {
 		name: 'Add',
 		value: 'add',

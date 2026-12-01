@@ -10,6 +10,8 @@ export type ChannelOperation =
 	| 'message.delete'
 	| 'contact.add'
 	| 'contact.remove'
+	| 'contact.find'
+	| 'conversation.find'
 	| 'conversation.typing';
 
 /** What Send message can carry on a channel. */
@@ -109,6 +111,8 @@ export const IMESSAGE: ChannelDefinition = {
 		'message.markRead',
 		'contact.add',
 		'contact.remove',
+		'contact.find',
+		'conversation.find',
 	],
 	contentKinds: ['text', 'file', 'voice'],
 	groups: true,
@@ -140,7 +144,7 @@ export const SMS: ChannelDefinition = {
 	displayName: 'SMS',
 	noun: 'SMS',
 	// The API answers OPERATION_UNAVAILABLE to mark read on SMS.
-	operations: ['message.send', 'message.get', 'message.getAll'],
+	operations: ['message.send', 'message.get', 'message.getAll', 'contact.find', 'conversation.find'],
 	contentKinds: ['text', 'file', 'voice'],
 	groups: true,
 	maxRecipients: 8,
@@ -196,7 +200,7 @@ export const WHATSAPP: ChannelDefinition = {
 	platform: 'whatsapp_business',
 	displayName: 'WhatsApp Business',
 	noun: 'WhatsApp message',
-	operations: ['message.send', 'message.get', 'message.getAll'],
+	operations: ['message.send', 'message.get', 'message.getAll', 'contact.find', 'conversation.find'],
 	contentKinds: ['text'],
 	groups: false,
 	maxRecipients: 1,

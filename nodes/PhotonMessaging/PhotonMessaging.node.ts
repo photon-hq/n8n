@@ -63,7 +63,13 @@ export class PhotonMessaging implements INodeType {
 			ALL_CHANNELS.map((channel) => ({
 				...channel,
 				operations: channel.operations.filter((op) =>
-					['message.send', 'message.get', 'message.getAll'].includes(op),
+					[
+						'message.send',
+						'message.get',
+						'message.getAll',
+						'contact.find',
+						'conversation.find',
+					].includes(op),
 				),
 			})),
 			{ multiChannel: true },

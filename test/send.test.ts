@@ -766,3 +766,84 @@ describe('No line for the channel', () => {
 		await expect(executeAction(ctx, [SMS])).rejects.not.toThrow(SMS.emptyState.message);
 	});
 });
+
+describe('Find', () => {
+	const direct = { id: SPACE, platform: 'sms', kind: 'direct', participantIds: [LINE_USER, HUMAN], createdAt: 'c1', updatedAt: 'u1' };
+	const group = { id: SPACE_2, platform: 'sms', kind: 'group', participantIds: [LINE_USER, HUMAN, HUMAN_2], createdAt: 'c2', updatedAt: 'u2' };
+	const line = { id: LINE_USER, kind: 'agent', handle: LINE_NUMBER };
+	const person = { id: HUMAN, kind: 'human', handle: TO };
+	const other = { id: HUMAN_2, kind: 'human', handle: '+14155550199' };
+
+	it('finds conversations by a formatted phone number, most recently active first, without writing', async () => {
+		const { ctx, calls } = executeContext(
+			{ resource: 'conversation', operation: 'find', handle: '(415) 555-0123' },
+			[{ items: [group, direct] }, line, person, other],
+		);
+		const [rows] = await executeAction(ctx, [SMS]);
+		expect(calls[0]).toMatchObject({
+			method: 'GET',
+			url: `https://api.staging.photon.codes/v1/projects/${PROJECT}/spaces`,
+			qs: {
+				participantHandle: TO,
+				platform: 'sms',
+				orderBy: 'last_message_created_at',
+				order: 'desc',
+				pageSize: 50,
+			},
+		});
+		expect(writes(calls)).toHaveLength(0);
+		expect(rows.map((row) => row.json)).toEqual([
+			{ conversationId: SPACE_2, channel: 'sms', isGroup: true, contacts: [TO, '+14155550199'], lines: [LINE_NUMBER], createdAt: 'c2', updatedAt: 'u2' },
+			{ conversationId: SPACE, channel: 'sms', isGroup: false, contacts: [TO], lines: [LINE_NUMBER], createdAt: 'c1', updatedAt: 'u1' },
+		]);
+	});
+
+	it('returns no items when the contact has no conversation', async () => {
+		const { ctx } = executeContext({ resource: 'conversation', operation: 'find', handle: TO }, [{ items: [] }]);
+		const [rows] = await executeAction(ctx, [SMS]);
+		expect(rows).toEqual([]);
+	});
+
+	it('finds a contact and its latest conversation, skipping the line and other people', async () => {
+		const { ctx, calls } = executeContext(
+			{ resource: 'contact', operation: 'find', handle: '415.555.0123' },
+			[{ items: [group] }, line, person],
+		);
+		const [rows] = await executeAction(ctx, [SMS]);
+		expect(rows[0].json).toEqual({
+			found: true,
+			contactId: HUMAN,
+			handle: TO,
+			channel: 'sms',
+			latestConversationId: SPACE_2,
+		});
+		expect(writes(calls)).toHaveLength(0);
+	});
+
+	it('reports a contact that is not found instead of creating one', async () => {
+		const { ctx, calls } = executeContext({ resource: 'contact', operation: 'find', handle: TO }, [{ items: [] }]);
+		const [rows] = await executeAction(ctx, [SMS]);
+		expect(rows[0].json).toEqual({ found: false, handle: TO, channel: 'sms' });
+		expect(writes(calls)).toHaveLength(0);
+	});
+
+	it('refuses an invalid handle before any request', async () => {
+		const { ctx, calls } = executeContext(
+			{ resource: 'contact', operation: 'find', handle: 'name@example.com' },
+			[],
+		);
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow(/Email addresses only work with iMessage/);
+		expect(calls).toHaveLength(0);
+	});
+
+	it('refuses Telegram on Messaging (Photon), which has no Find', async () => {
+		const { ctx, calls } = executeContext(
+			{ resource: 'conversation', operation: 'find', channel: 'telegram', handle: TO },
+			[],
+		);
+		await expect(executeAction(ctx, ALL_CHANNELS)).rejects.toThrow(
+			"Telegram contacts and conversations can't be found by phone number or email.",
+		);
+		expect(calls).toHaveLength(0);
+	});
+});

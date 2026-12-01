@@ -51,6 +51,14 @@ Lists SMS messages, newest first. Turn on **Return All** or set a **Limit**. Fil
 
 Mark as Read is not offered: SMS has no read receipts.
 
+### Contact > Find
+
+Looks up a contact by **Phone Number**. Read-only, so only contacts with a conversation in the project are found. Outputs `found`, `contactId`, `handle`, `channel` and `latestConversationId`; when nothing is found, `found` is `false`.
+
+### Conversation > Find
+
+Lists the SMS conversations a **Phone Number** is in, direct and group, most recently active first. Turn on **Return All** or set a **Limit** (default 50). Each item has `conversationId`, `channel`, `isGroup`, `contacts`, `lines`, `createdAt` and `updatedAt`. See [iMessage > Conversation > Find](imessage.md#conversation--find).
+
 ## SMS Trigger
 
 | Field | What it does |

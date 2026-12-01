@@ -25,7 +25,7 @@ Reply within 24 hours of the contact's last message: see [The 24-hour window](#t
 | Field | Operations | Notes |
 | --- | --- | --- |
 | Project | All | The Photon project to use. |
-| Operation | | **Send**, **Get** or **Get Many**. |
+| Operation | | **Message**: **Send**, **Get** or **Get Many**. **Contact**: **Find**. **Conversation**: **Find**. |
 | Send To | Send | **This Conversation** (default) replies in an existing conversation, such as the one the trigger received. **Contact** sends to one phone number. WhatsApp Business has no group messages. |
 | From | Send | The WhatsApp Business number to send from. Leave empty when replying in a conversation to use the number in it; a number that isn't in the conversation is refused. If the list is empty, the project has no number yet: connect one in the Photon Dashboard. |
 | To | Send (Contact) | One phone number, with `+` and the country code, for example `+14155550123` or `+447700900123`. WhatsApp is used worldwide, so a number without a country code is refused rather than guessed. |
@@ -38,6 +38,10 @@ Reply within 24 hours of the contact's last message: see [The 24-hour window](#t
 | Message ID | Get | Defaults to `{{ $json.messageId }}`. |
 | Return All, Limit | Get Many | Messages come back newest first. |
 | Filters | Get Many | **Conversation ID**, **Direction** (Received or Sent) and **Created After**. |
+| Phone Number | Contact > Find, Conversation > Find | The contact to look up. Read-only: only contacts with a conversation in the project are found. |
+| Return All, Limit | Conversation > Find | Conversations come back most recently active first. Default limit: 50. |
+
+Contact > Find returns `found`, `contactId`, `handle`, `channel` and `latestConversationId`; `found` is `false` when there is no match. Conversation > Find returns one item per conversation with `conversationId`, `channel`, `isGroup`, `contacts`, `lines`, `createdAt` and `updatedAt`.
 
 Send returns `messageId`, `conversationId`, `channel` (`whatsapp_business`), `from`, `to` (the contact, also when replying in a conversation), `status` and `sentAt`. A `status` of `sent` means Photon accepted the message; delivery is reported later by the trigger.
 

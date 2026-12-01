@@ -40,7 +40,13 @@ describe('WHATSAPP channel definition', () => {
 
 	it('offers only what the WhatsApp Business send path supports: text, no typing or mark read', () => {
 		expect(WHATSAPP.contentKinds).toEqual(['text']);
-		expect(WHATSAPP.operations).toEqual(['message.send', 'message.get', 'message.getAll']);
+		expect(WHATSAPP.operations).toEqual([
+			'message.send',
+			'message.get',
+			'message.getAll',
+			'contact.find',
+			'conversation.find',
+		]);
 		expect(WHATSAPP.operations).not.toContain('conversation.typing');
 		expect(WHATSAPP.operations).not.toContain('message.markRead');
 	});
@@ -81,8 +87,8 @@ describe('WhatsApp Business node', () => {
 		expect(description.description).toMatch(/one trigger for every channel/);
 	});
 
-	it('offers Send, Get and Get Many on messages only', () => {
-		expect(optionValues(property(properties, 'resource'))).toEqual(['message']);
+	it('offers Send, Get and Get Many on messages, and Find on contacts and conversations', () => {
+		expect(optionValues(property(properties, 'resource'))).toEqual(['message', 'contact', 'conversation']);
 		expect(optionValues(property(properties, 'operation'))).toEqual(['send', 'get', 'getAll']);
 	});
 

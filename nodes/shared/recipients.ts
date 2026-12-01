@@ -317,7 +317,7 @@ function userDetails(user: IDataObject): IDataObject {
 }
 
 /** GET /users/{id}, cached per execution. */
-async function getUser(
+export async function getUser(
 	ctx: IExecuteFunctions,
 	projectId: string,
 	userId: string,
