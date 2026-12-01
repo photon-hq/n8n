@@ -686,3 +686,83 @@ describe('Get: text', () => {
 		expect(out.json.text).toBeUndefined();
 	});
 });
+
+describe('Empty message', () => {
+	for (const text of ['', '   \n']) {
+		it(`refuses ${JSON.stringify(text)} before any request`, async () => {
+			const { ctx, calls } = executeContext(
+				{ operation: 'send', sendTo: 'contact', from: 'res_line', to: TO, contentKind: 'text', text, options: {} },
+				[],
+			);
+			await expect(executeAction(ctx, [SMS])).rejects.toThrow('The message is empty.');
+			expect(calls).toHaveLength(0);
+		});
+	}
+
+	it('refuses an empty message on a reply before writing anything', async () => {
+		const { ctx, calls } = executeContext(
+			{ ...reply, contentKind: 'text', text: '' },
+			[{ id: SPACE, platform: 'imessage', kind: 'direct', participantIds: [LINE_USER, HUMAN] }],
+		);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow('The message is empty.');
+		expect(writes(calls)).toHaveLength(0);
+	});
+});
+
+describe('No line for the channel', () => {
+	const smsLine = {
+		resourceId: 'res_sms',
+		type: 'voip_line',
+		state: 'active',
+		abilities: ['sms'],
+		detail: { phoneNumber: LINE_NUMBER },
+	};
+	const toContact = (from: string) => ({
+		operation: 'send',
+		sendTo: 'contact',
+		from,
+		to: TO,
+		contentKind: 'text',
+		text: 'Hi',
+		options: {},
+	});
+
+	it('says the project has no SMS number when From is empty and there is none', async () => {
+		const { ctx, calls } = executeContext(toContact(''), [{ resources: [] }]);
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow(SMS.emptyState.message);
+		expect(calls).toHaveLength(1);
+		expect(calls[0]).toMatchObject({ method: 'GET', qs: { ability: 'sms' } });
+	});
+
+	it('says the project has no WhatsApp Business number when From is empty and there is none', async () => {
+		const { ctx } = executeContext(toContact(''), [{ resources: [] }]);
+		await expect(executeAction(ctx, [WHATSAPP])).rejects.toThrow(WHATSAPP.emptyState.message);
+	});
+
+	it('asks to choose a line when From is empty and the project has one', async () => {
+		const { ctx } = executeContext(toContact(''), [{ resources: [smsLine] }]);
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow('Choose a line to send from in "From".');
+	});
+
+	it('does not list lines for iMessage, which has shared lines', async () => {
+		const { ctx, calls } = executeContext(toContact(''), []);
+		await expect(executeAction(ctx, [IMESSAGE])).rejects.toThrow('Choose a line to send from in "From".');
+		expect(calls).toHaveLength(0);
+	});
+
+	it('says the project has no SMS number when the selected line is from another project', async () => {
+		const { ctx } = executeContext(toContact('res_elsewhere'), [
+			n8nHttpError(404, problem('RESOURCE_NOT_FOUND', 404)),
+			{ resources: [] },
+		]);
+		await expect(executeAction(ctx, [SMS])).rejects.toThrow(SMS.emptyState.message);
+	});
+
+	it('keeps the not-found error when the project has other SMS lines', async () => {
+		const { ctx } = executeContext(toContact('res_elsewhere'), [
+			n8nHttpError(404, problem('RESOURCE_NOT_FOUND', 404)),
+			{ resources: [smsLine] },
+		]);
+		await expect(executeAction(ctx, [SMS])).rejects.not.toThrow(SMS.emptyState.message);
+	});
+});

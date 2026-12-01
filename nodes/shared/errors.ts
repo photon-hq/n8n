@@ -249,14 +249,67 @@ function redact(text: string): string {
 		.replace(/((?:access|refresh|id)_token["'=:\s]+)[\w\-.~+/=]+/gi, '$1[redacted]');
 }
 
-function validationIssues(problem: PhotonProblem): string | undefined {
-	const issues = problem.issues;
-	if (!Array.isArray(issues) || issues.length === 0) return undefined;
-	const lines = issues.slice(0, 10).map((issue) => {
-		if (!isObject(issue)) return String(issue);
-		const path = typeof issue.path === 'string' && issue.path !== '' ? `${issue.path}: ` : '';
-		return `${path}${typeof issue.message === 'string' ? issue.message : 'invalid value'}`;
+const ANY_OF_FAILED = 'must match a schema in anyOf';
+
+/** Messages that only say a value took another anyOf branch, not what is wrong with it. */
+function isBranchMismatch(message: string): boolean {
+	return (
+		message === 'must NOT have additional properties' ||
+		message === 'must be equal to constant' ||
+		message.startsWith('must have required property')
+	);
+}
+
+function isUnder(path: string, parent: string): boolean {
+	return path === parent || path.startsWith(`${parent}/`);
+}
+
+/**
+ * Drops anyOf noise. When a value matches none of the schemas in an anyOf (message content has
+ * one per content type), the API reports every branch's failure: mostly "wrong type", "extra
+ * property" and "missing property" lines from branches that were never meant. Those, and the
+ * anyOf summary, are dropped when a more specific issue under the same path remains, so
+ * `/content/text: must NOT have fewer than 1 characters` isn't lost among 60 lines.
+ */
+export function pruneValidationIssues(
+	issues: Array<{ path: string; message: string }>,
+): Array<{ path: string; message: string }> {
+	let kept = issues;
+	const anyOfPaths = issues.filter((i) => i.message === ANY_OF_FAILED).map((i) => i.path);
+	for (const parent of anyOfPaths) {
+		const specific = kept.filter(
+			(i) => isUnder(i.path, parent) && i.message !== ANY_OF_FAILED && !isBranchMismatch(i.message),
+		);
+		if (specific.length === 0) continue;
+		kept = kept.filter(
+			(i) => !isUnder(i.path, parent) || (i.message !== ANY_OF_FAILED && !isBranchMismatch(i.message)),
+		);
+	}
+	const seen = new Set<string>();
+	return kept.filter((i) => {
+		const key = `${i.path}\u0000${i.message}`;
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
 	});
+}
+
+function validationIssues(problem: PhotonProblem): string | undefined {
+	const raw = problem.issues;
+	if (!Array.isArray(raw) || raw.length === 0) return undefined;
+	const issues = pruneValidationIssues(
+		raw.map((issue) =>
+			isObject(issue)
+				? {
+						path: typeof issue.path === 'string' ? issue.path : '',
+						message: typeof issue.message === 'string' ? issue.message : 'invalid value',
+					}
+				: { path: '', message: String(issue) },
+		),
+	);
+	const lines = issues
+		.slice(0, 10)
+		.map((issue) => (issue.path !== '' ? `${issue.path}: ${issue.message}` : issue.message));
 	if (issues.length > 10) lines.push(`...and ${issues.length - 10} more`);
 	return lines.join('\n');
 }

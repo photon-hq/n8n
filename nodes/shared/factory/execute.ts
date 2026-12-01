@@ -1,12 +1,12 @@
 import { NodeOperationError } from 'n8n-workflow';
 import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
 import { uploadBinary } from '../attachments';
-import { asNodeError, problemCode } from '../errors';
+import { asNodeError, problemCode, readHttpFailure } from '../errors';
 import { ALL_CHANNELS, channelFor, type ChannelDefinition } from '../channels';
 import { content, buildSendBody } from '../content';
 import { itemIdempotencyKey } from '../idempotency';
 import { assertSendLimits } from '../limits';
-import { SHARED_LINE } from '../pickers';
+import { SHARED_LINE, assertChannelHasLines } from '../pickers';
 import {
 	agentOfSpace,
 	assertRecipients,
@@ -92,6 +92,25 @@ export async function executeAction(
 
 // ── Send ──────────────────────────────────────────────────────────────────────
 
+/**
+ * The message text, refusing an empty or whitespace-only value before anything is sent. Photon
+ * would reject it with a validation error that lists every content type it accepts.
+ */
+function requireMessageText(ctx: IExecuteFunctions, name: string, itemIndex: number): string {
+	const value = ctx.getNodeParameter(name, itemIndex, '') as unknown;
+	const text = typeof value === 'string' ? value : value == null ? '' : String(value);
+	if (text.trim() === '') throw emptyMessageError(ctx, itemIndex);
+	return text;
+}
+
+function emptyMessageError(ctx: IExecuteFunctions, itemIndex: number): NodeOperationError {
+	return new NodeOperationError(ctx.getNode(), 'The message is empty.', {
+		itemIndex,
+		description:
+			'The text resolved to an empty value for this item. If it comes from an expression, check that the field exists in the input, or filter out items without text first.',
+	});
+}
+
 /** Meta's customer-service window for WhatsApp Business: 24 hours after the contact's last message. */
 const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -128,6 +147,9 @@ async function sendMessage(
 			);
 		}
 		if (!from) {
+			// A project without a line for this channel can't pick one: say so, as the From
+			// dropdown does, instead of asking for a choice that doesn't exist.
+			await assertChannelHasLines(ctx, channel, projectId, itemIndex);
 			throw new NodeOperationError(ctx.getNode(), 'Choose a line to send from in "From".', {
 				itemIndex,
 			});
@@ -170,6 +192,7 @@ async function sendMessage(
 			{ itemIndex },
 		);
 	}
+	const text = kind === 'text' ? requireMessageText(ctx, 'text', itemIndex) : '';
 	if (kind === 'voice' && replyToMessageId && (channel.voiceReplyTo ?? channel.replyTo) === false) {
 		throw new NodeOperationError(
 			ctx.getNode(),
@@ -247,9 +270,18 @@ async function sendMessage(
 				itemIndex,
 			}));
 		} else {
-			({ senderId, handle: fromHandle } = await resolveSender(ctx, projectId, channel.platform, from, {
-				itemIndex,
-			}));
+			try {
+				({ senderId, handle: fromHandle } = await resolveSender(ctx, projectId, channel.platform, from, {
+					itemIndex,
+				}));
+			} catch (error) {
+				// The selected line isn't in this project, e.g. a workflow copied from another
+				// project. When this project has no line for the channel at all, say that instead.
+				if (readHttpFailure(error).status === 404) {
+					await assertChannelHasLines(ctx, channel, projectId, itemIndex);
+				}
+				throw asNodeError(ctx.getNode(), error, itemIndex);
+			}
 		}
 		({ spaceId } = await resolveSpace(ctx, {
 			projectId,
@@ -273,7 +305,7 @@ async function sendMessage(
 
 	let body: IDataObject;
 	if (kind === 'text') {
-		body = content.text(ctx.getNodeParameter('text', itemIndex) as string, format);
+		body = content.text(text, format);
 	} else if (kind === 'file') {
 		const file = await upload(binaryProperties[0], 0);
 		const attachment = content.attachment(file.attachmentId, inlineCaption || undefined, format);
@@ -619,7 +651,11 @@ function editContent(
 ): IDataObject {
 	const target = original.content as IDataObject | undefined;
 	const type = target?.type;
-	if (type === 'text') return content.textUpdate(text, format);
+	if (type === 'text') {
+		// A text message can't be emptied (an empty New Text only removes a file's caption).
+		if (typeof text !== 'string' || text.trim() === '') throw emptyMessageError(ctx, itemIndex);
+		return content.textUpdate(text, format);
+	}
 	if (type === 'attachment' && typeof target?.attachmentId === 'string' && target.attachmentId) {
 		// An empty New Text removes the caption.
 		return content.captionUpdate(target.attachmentId, text.trim() === '' ? '' : text, format);

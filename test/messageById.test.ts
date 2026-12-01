@@ -67,6 +67,12 @@ describe('Edit', () => {
 		});
 	});
 
+	it('refuses to empty a text message before sending anything', async () => {
+		const { calls, result } = run({ operation: 'edit', text: '  ' }, [sentByBot()]);
+		await expect(result()).rejects.toThrow('The message is empty.');
+		expect(calls.filter((c) => c.method !== 'GET')).toHaveLength(0);
+	});
+
 	it("reports the API's status, not a finished edit", async () => {
 		const { result } = run({ operation: 'edit', text: 'Updated' }, [sentByBot(), DISPATCHED]);
 		expect(await result()).toEqual({

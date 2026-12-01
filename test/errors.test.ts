@@ -1,6 +1,12 @@
 import { NodeApiError } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import { PROBLEM_MESSAGES, problemCode, readHttpFailure, toNodeApiError } from '../nodes/shared/errors';
+import {
+	PROBLEM_MESSAGES,
+	problemCode,
+	pruneValidationIssues,
+	readHttpFailure,
+	toNodeApiError,
+} from '../nodes/shared/errors';
 import { LEAK_CANARY, n8nHttpError, node, problem } from './photonHarness';
 
 function fullText(error: NodeApiError): string {
@@ -101,6 +107,52 @@ describe('toNodeApiError', () => {
 		});
 		const error = toNodeApiError(node, n8nHttpError(422, body));
 		expect(error.description).toContain('/content/text: Expected a string.');
+	});
+
+	it('drops anyOf branch noise and keeps the specific issue (staging, empty text)', () => {
+		// The start of the real response to an empty text message (60 issues in all).
+		const issue = (path: string, message: string) => ({ code: 'invalid_value', location: 'json', path, message });
+		const branchNoise = [
+			issue('/content/attachmentId', "must have required property 'attachmentId'"),
+			issue('/content', 'must NOT have additional properties'),
+			issue('/content', 'must NOT have additional properties'),
+			issue('/content/type', 'must be equal to constant'),
+			issue('/content/reaction', "must have required property 'reaction'"),
+		];
+		const issues = [
+			issue('/content/text', 'must NOT have fewer than 1 characters'),
+			...branchNoise,
+			...branchNoise,
+			...branchNoise,
+			issue('/content', 'must match a schema in anyOf'),
+		];
+		const error = toNodeApiError(node, n8nHttpError(422, problem('VALIDATION_FAILED', 422, { issues })));
+		expect(error.description).toContain('/content/text: must NOT have fewer than 1 characters');
+		expect(error.description).not.toContain('attachmentId');
+		expect(error.description).not.toContain('anyOf');
+		expect(error.description).not.toContain('more');
+	});
+
+	it('keeps anyOf issues when no specific issue explains them', () => {
+		const issues = [
+			{ path: '/content/type', message: 'must be equal to constant' },
+			{ path: '/content', message: 'must match a schema in anyOf' },
+		];
+		expect(pruneValidationIssues(issues)).toEqual(issues);
+	});
+
+	it('only prunes under the anyOf path, and removes duplicates', () => {
+		const issues = [
+			{ path: '/to', message: "must have required property 'handle'" },
+			{ path: '/content/text', message: 'must NOT have more than 10000 characters' },
+			{ path: '/content/type', message: 'must be equal to constant' },
+			{ path: '/content', message: 'must match a schema in anyOf' },
+			{ path: '/content/text', message: 'must NOT have more than 10000 characters' },
+		];
+		expect(pruneValidationIssues(issues)).toEqual([
+			{ path: '/to', message: "must have required property 'handle'" },
+			{ path: '/content/text', message: 'must NOT have more than 10000 characters' },
+		]);
 	});
 
 	it('treats any 401 as an expired connection, even without a problem body', () => {

@@ -1,7 +1,8 @@
 import { NodeOperationError } from 'n8n-workflow';
-import type { ILoadOptionsFunctions, INodePropertyOptions } from 'n8n-workflow';
+import type { ILoadOptionsFunctions, INode, INodePropertyOptions } from 'n8n-workflow';
+import type { ChannelDefinition } from './channels';
 import { photonPaginate, photonRequest } from './transport';
-import type { Platform, PhotonResource } from './types';
+import type { Platform, PhotonContext, PhotonResource } from './types';
 
 interface CurrentOrganization {
 	organizationId: string;
@@ -43,7 +44,7 @@ export async function getProjects(this: ILoadOptionsFunctions): Promise<INodePro
 
 /** Lists active resources for the selected project that have `ability` (= the platform value). */
 export async function listLines(
-	ctx: ILoadOptionsFunctions,
+	ctx: PhotonContext,
 	projectId: string,
 	platform: Platform,
 ): Promise<PhotonResource[]> {
@@ -127,6 +128,36 @@ function projectIdFrom(value: unknown): string | undefined {
 	return undefined;
 }
 
+/**
+ * "This project has no <channel> number yet", linking to where to get one. The From dropdown and
+ * a send that runs without a line both use it, so the editor and the run say the same thing.
+ */
+export function noLineError(
+	node: INode,
+	emptyState: { message: string; url: string },
+	itemIndex?: number,
+): NodeOperationError {
+	return new NodeOperationError(node, emptyState.message, {
+		description: `Get one here: ${emptyState.url}`,
+		...(itemIndex !== undefined ? { itemIndex } : {}),
+	});
+}
+
+/**
+ * Throws `noLineError` when the project has no line for the channel. Channels with shared lines
+ * (iMessage) always have one, so they aren't checked.
+ */
+export async function assertChannelHasLines(
+	ctx: PhotonContext,
+	channel: Pick<ChannelDefinition, 'platform' | 'emptyState' | 'assignmentsSegment'>,
+	projectId: string,
+	itemIndex?: number,
+): Promise<void> {
+	if (channel.assignmentsSegment) return;
+	const lines = await listLines(ctx, projectId, channel.platform);
+	if (lines.length === 0) throw noLineError(ctx.getNode(), channel.emptyState, itemIndex);
+}
+
 /** From value meaning "the shared line the contact is assigned to". */
 export const SHARED_LINE = 'shared';
 
@@ -179,11 +210,7 @@ export function makeGetLines(
 			: [];
 		if (lines.length === 0 && shared.length) return [...automatic, ...shared];
 		if (lines.length === 0 && options.allowEmpty) return [];
-		if (lines.length === 0) {
-			throw new NodeOperationError(this.getNode(), emptyState.message, {
-				description: `Get one here: ${emptyState.url}`,
-			});
-		}
+		if (lines.length === 0) throw noLineError(this.getNode(), emptyState);
 		return [
 			...automatic,
 			...shared,
