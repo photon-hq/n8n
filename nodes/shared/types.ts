@@ -19,7 +19,7 @@ export type Platform = 'imessage' | 'whatsapp_business' | 'sms' | 'telegram';
 
 export interface PhotonRequestOptions {
 	method: IHttpRequestMethods;
-	/** Path starting with `/v1/...`. The base URL comes from the credential's environment. */
+	/** Path starting with `/v1/...`. The base URL comes from the credential (see `apiBaseUrl`). */
 	path: string;
 	qs?: IDataObject;
 	/** JSON body. Mutually exclusive with `rawBody`. */

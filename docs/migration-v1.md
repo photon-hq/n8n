@@ -45,8 +45,7 @@ On n8n Cloud you can also search for **iMessage** in the nodes panel. TODO(confi
 The v1 **Project ID** and **API Key** don't carry over. Create a new credential:
 
 1. Add any new node, for example **iMessage**, and choose **Create new credential**.
-2. Leave **Environment** on **Production**.
-3. Click **Connect** and sign in to Photon. On the consent page, pick your organization and projects, and approve.
+2. Click **Connect** and sign in to Photon. On the consent page, pick your organization and projects, and approve.
 
 Choose **All projects** on the consent page. The **Project Name or ID** list shows every project in the organization, and a project you didn't approve fails with a permission error.
 

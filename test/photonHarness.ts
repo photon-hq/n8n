@@ -95,7 +95,7 @@ export interface FakeContext {
 export function fakeContext(
 	responses: Responder[],
 	opts: {
-		environment?: string;
+		customApiUrl?: string;
 		parameters?: Record<string, unknown>;
 		currentParameters?: Record<string, unknown>;
 		executionId?: string;
@@ -116,7 +116,8 @@ export function fakeContext(
 	const ctx = {
 		helpers: { httpRequestWithAuthentication: http },
 		getCredentials: vi.fn(async () => ({
-			environment: opts.environment ?? 'staging',
+			useCustomApiUrl: true,
+			customApiUrl: opts.customApiUrl ?? 'https://api.staging.photon.codes',
 			oauthTokenData: { access_token: LEAK_CANARY },
 		})),
 		getNode: () => node,

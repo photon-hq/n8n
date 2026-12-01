@@ -280,7 +280,10 @@ function hookContext(parameters: Record<string, unknown>, responses: unknown[]) 
 		getWorkflowStaticData: () => staticData,
 		getNodeWebhookUrl: () => 'https://n8n.example/webhook/abc',
 		getWorkflow: () => ({ id: 'wf_1', name: 'Workflow' }),
-		getCredentials: async () => ({ environment: 'staging' }),
+		getCredentials: async () => ({
+			useCustomApiUrl: true,
+			customApiUrl: 'https://api.staging.photon.codes',
+		}),
 		helpers: { httpRequestWithAuthentication: http },
 	} as unknown as IHookFunctions;
 	return { ctx, calls, staticData };

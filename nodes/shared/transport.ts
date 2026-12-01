@@ -1,7 +1,6 @@
 import { NodeOperationError, sleep } from 'n8n-workflow';
 import type { IDataObject, IHttpRequestOptions } from 'n8n-workflow';
-import { CREDENTIAL_NAME, ENVIRONMENTS, USER_AGENT } from './constants';
-import type { PhotonEnvironment } from './constants';
+import { CREDENTIAL_NAME, DEFAULT_API_BASE_URL, USER_AGENT } from './constants';
 import { readHttpFailure, toNodeApiError } from './errors';
 import type { HttpFailure } from './errors';
 import type { PhotonContext, PhotonRequestOptions } from './types';
@@ -11,12 +10,40 @@ export const MAX_RETRIES = 3;
 /** Longest wait between attempts, whatever Retry-After asks for. */
 export const MAX_RETRY_DELAY_SECONDS = 30;
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * The API base URL for a credential's Custom API URL: trimmed, without trailing slashes, and
+ * Photon's API when empty. Undefined when it isn't an https URL (http only for a local server).
+ */
+export function apiBaseUrl(customApiUrl: unknown): string | undefined {
+	const raw = typeof customApiUrl === 'string' ? customApiUrl.trim().replace(/\/+$/, '') : '';
+	if (raw === '') return DEFAULT_API_BASE_URL;
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		return undefined;
+	}
+	if (url.protocol === 'https:') return raw;
+	if (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname)) return raw;
+	return undefined;
+}
+
 async function baseUrl(ctx: PhotonContext): Promise<string> {
 	const credentials = await ctx.getCredentials(CREDENTIAL_NAME);
-	const environment = credentials?.environment as PhotonEnvironment | undefined;
-	const config =
-		environment && ENVIRONMENTS[environment] ? ENVIRONMENTS[environment] : ENVIRONMENTS.production;
-	return config.apiBaseUrl;
+	const url = apiBaseUrl(credentials?.useCustomApiUrl === true ? credentials.customApiUrl : undefined);
+	if (url === undefined) {
+		throw new NodeOperationError(
+			ctx.getNode(),
+			"The Custom API URL in the Photon credential isn't a valid https URL.",
+			{
+				description:
+					'Open the Photon credential and fix Custom API URL, or leave it empty to use Photon.',
+			},
+		);
+	}
+	return url;
 }
 
 /** Retry-After as seconds: either delta-seconds or an HTTP date. */
@@ -59,7 +86,8 @@ function parseIfJson(value: unknown): unknown {
 
 /**
  * Makes an authenticated request to the Photon API with the `photonOAuth2Api` credential.
- * - Base URL from the credential's `environment` (see ENVIRONMENTS in constants.ts).
+ * - Base URL from the credential's Custom API URL when "Use Custom API URL" is on, else Photon's
+ *   API (see `apiBaseUrl`).
  * - Sets `User-Agent: USER_AGENT` and `Idempotency-Key` when given.
  * - Retries 429 (and 503 with Retry-After) using `Retry-After`, with `sleep` from n8n-workflow.
  * - Maps problem+json errors through `toNodeApiError` (errors.ts).

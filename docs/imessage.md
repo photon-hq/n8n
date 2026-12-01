@@ -64,10 +64,9 @@ On self-hosted n8n:
 
 1. Create a workflow. Add the **iMessage Trigger** node.
 2. In **Credential to connect with**, choose **Create new credential**.
-3. Leave **Environment** on **Production**. Use **Staging** only if Photon gave you a staging account.
-4. Click **Connect** and sign in to Photon. On the consent page, pick your organization and projects, and approve.
-5. Close the credential. Back on the trigger, pick your project in **Project Name or ID**.
-6. Leave **Trigger On** set to **New Message**.
+3. Click **Connect** and sign in to Photon. On the consent page, pick your organization and projects, and approve.
+4. Close the credential. Back on the trigger, pick your project in **Project Name or ID**.
+5. Leave **Trigger On** set to **New Message**.
 
 Choose **All projects** on the consent page. The **Project Name or ID** list shows every project in the organization, and a project you didn't approve fails with a permission error.
 

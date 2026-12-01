@@ -1,7 +1,7 @@
 import { NodeApiError, sleep } from 'n8n-workflow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { USER_AGENT } from '../nodes/shared/constants';
-import { parseRetryAfter, photonPaginate, photonRequest } from '../nodes/shared/transport';
+import { apiBaseUrl, parseRetryAfter, photonPaginate, photonRequest } from '../nodes/shared/transport';
 import { fakeContext, n8nHttpError, problem } from './photonHarness';
 
 vi.mock('n8n-workflow', async (importOriginal) => {
@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 describe('photonRequest', () => {
-	it('builds the URL from the environment and sets the standard headers', async () => {
+	it('builds the URL from the Custom API URL and sets the standard headers', async () => {
 		const { ctx, calls, http } = fakeContext([{ ok: true }]);
 		const result = await photonRequest(ctx, {
 			method: 'POST',
@@ -42,11 +42,43 @@ describe('photonRequest', () => {
 	});
 
 	it('uses production by default', async () => {
-		const { ctx, calls } = fakeContext([{}], { environment: undefined as never });
+		const { ctx, calls } = fakeContext([{}]);
 		(ctx.getCredentials as ReturnType<typeof vi.fn>).mockResolvedValue({});
 		await photonRequest(ctx, { method: 'GET', path: '/v1/organizations/current' });
 		expect(calls[0].url).toBe('https://api.photon.codes/v1/organizations/current');
 		expect(calls[0].headers).not.toHaveProperty('Idempotency-Key');
+	});
+
+	it('uses production when the Custom API URL is blank', async () => {
+		const { ctx, calls } = fakeContext([{}], { customApiUrl: '   ' });
+		await photonRequest(ctx, { method: 'GET', path: '/v1/organizations/current' });
+		expect(calls[0].url).toBe('https://api.photon.codes/v1/organizations/current');
+	});
+
+	it('ignores the Custom API URL while "Use Custom API URL" is off', async () => {
+		const { ctx, calls } = fakeContext([{}]);
+		(ctx.getCredentials as ReturnType<typeof vi.fn>).mockResolvedValue({
+			useCustomApiUrl: false,
+			customApiUrl: 'https://api.staging.photon.codes',
+		});
+		await photonRequest(ctx, { method: 'GET', path: '/v1/organizations/current' });
+		expect(calls[0].url).toBe('https://api.photon.codes/v1/organizations/current');
+	});
+
+	it('trims the Custom API URL and drops trailing slashes', async () => {
+		const { ctx, calls } = fakeContext([{}], { customApiUrl: ' https://api.staging.photon.codes// ' });
+		await photonRequest(ctx, { method: 'GET', path: '/v1/organizations/current' });
+		expect(calls[0].url).toBe('https://api.staging.photon.codes/v1/organizations/current');
+	});
+
+	it('refuses a Custom API URL that is not https before sending anything', async () => {
+		for (const customApiUrl of ['http://api.example.com', 'ftp://api.example.com', 'not a url']) {
+			const { ctx, http } = fakeContext([{}], { customApiUrl });
+			await expect(
+				photonRequest(ctx, { method: 'GET', path: '/v1/organizations/current' }),
+			).rejects.toThrow("The Custom API URL in the Photon credential isn't a valid https URL.");
+			expect(http).not.toHaveBeenCalled();
+		}
 	});
 
 	it('sends rawBody as-is with the caller headers and json: false', async () => {
@@ -180,5 +212,19 @@ describe('photonPaginate', () => {
 		await expect(
 			photonPaginate(ctx, { method: 'GET', path: '/v1/r' }, 'resources'),
 		).rejects.toThrow(/same page twice/);
+	});
+});
+
+describe('apiBaseUrl', () => {
+	it('defaults to Photon and keeps https URLs', () => {
+		expect(apiBaseUrl(undefined)).toBe('https://api.photon.codes');
+		expect(apiBaseUrl('')).toBe('https://api.photon.codes');
+		expect(apiBaseUrl('https://api.staging.photon.codes/')).toBe('https://api.staging.photon.codes');
+	});
+
+	it('allows http only for a local server', () => {
+		expect(apiBaseUrl('http://localhost:3000')).toBe('http://localhost:3000');
+		expect(apiBaseUrl('http://127.0.0.1:8080/')).toBe('http://127.0.0.1:8080');
+		expect(apiBaseUrl('http://api.example.com')).toBeUndefined();
 	});
 });

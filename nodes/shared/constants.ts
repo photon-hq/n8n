@@ -12,25 +12,8 @@ export const CREDENTIAL_NAME = 'photonOAuth2Api';
 /** Webhook payload version every trigger subscribes with. */
 export const API_VERSION = '2026-07-01';
 
-export type PhotonEnvironment = 'production' | 'staging';
-
-export const ENVIRONMENTS: Record<
-	PhotonEnvironment,
-	{ apiBaseUrl: string; authUrl: string; tokenUrl: string; dashboardUrl: string }
-> = {
-	production: {
-		apiBaseUrl: 'https://api.photon.codes',
-		authUrl: 'https://oauth.photon.codes/oauth2/auth',
-		tokenUrl: 'https://oauth.photon.codes/oauth2/token',
-		dashboardUrl: 'https://app.photon.codes',
-	},
-	staging: {
-		apiBaseUrl: 'https://api.staging.photon.codes',
-		authUrl: 'https://oauth.staging.photon.codes/oauth2/auth',
-		tokenUrl: 'https://oauth.staging.photon.codes/oauth2/token',
-		dashboardUrl: 'https://app.staging.photon.codes',
-	},
-};
+/** Photon's API, used when the credential has no Custom API URL. */
+export const DEFAULT_API_BASE_URL = 'https://api.photon.codes';
 
 export const OAUTH_SCOPES = [
 	'openid',

@@ -44,9 +44,8 @@ To use the nodes as AI Agent tools on self-hosted n8n, set `N8N_COMMUNITY_PACKAG
 All nodes use one **Photon OAuth2 API** credential.
 
 1. In n8n, create a **Photon OAuth2 API** credential.
-2. Choose the **Environment**: **Production**, or **Staging** if Photon gave you a staging account.
-3. Click **Connect** and sign in to Photon.
-4. On the consent page, pick your organization and projects, and approve.
+2. Click **Connect** and sign in to Photon.
+3. On the consent page, pick your organization and projects, and approve.
 
 Choose **All projects** on the consent page. The **Project Name or ID** list shows every project in the organization, and a project you didn't approve fails with a permission error.
 
