@@ -1,7 +1,7 @@
 import { NodeOperationError, sleep } from 'n8n-workflow';
 import type { IDataObject, IHttpRequestOptions } from 'n8n-workflow';
 import { CREDENTIAL_NAME, DEFAULT_API_BASE_URL, USER_AGENT } from './constants';
-import { readHttpFailure, toNodeApiError } from './errors';
+import { parseIfJson, readHttpFailure, toNodeApiError } from './errors';
 import type { HttpFailure } from './errors';
 import type { PhotonContext, PhotonRequestOptions } from './types';
 
@@ -71,17 +71,6 @@ export function retryDelaySeconds(failure: HttpFailure, attempt: number): number
 		return Math.min(retryAfter, MAX_RETRY_DELAY_SECONDS);
 	}
 	return undefined;
-}
-
-function parseIfJson(value: unknown): unknown {
-	if (typeof value !== 'string') return value;
-	const trimmed = value.trim();
-	if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return value;
-	try {
-		return JSON.parse(trimmed) as unknown;
-	} catch {
-		return value;
-	}
 }
 
 /**

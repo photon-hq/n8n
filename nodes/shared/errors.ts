@@ -165,18 +165,24 @@ function normalizeHeaders(value: unknown): Record<string, string> {
 	return out;
 }
 
-function parseBody(value: unknown): unknown {
-	let text: string | undefined;
-	if (typeof value === 'string') text = value;
-	else if (value instanceof Uint8Array) text = Buffer.from(value).toString('utf8');
-	if (text === undefined) return value;
-	const trimmed = text.trim();
-	if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return text;
+/**
+ * Parses a string that holds a JSON object or array; anything else (non-strings, plain text,
+ * invalid JSON) is returned as it is. Binary values are left alone, so file downloads survive.
+ */
+export function parseIfJson(value: unknown): unknown {
+	if (typeof value !== 'string') return value;
+	const trimmed = value.trim();
+	if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return value;
 	try {
 		return JSON.parse(trimmed) as unknown;
 	} catch {
-		return text;
+		return value;
 	}
+}
+
+/** An error body: like parseIfJson, but a binary body is read as UTF-8 text first. */
+function parseBody(value: unknown): unknown {
+	return parseIfJson(value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : value);
 }
 
 /**
