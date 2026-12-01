@@ -5,7 +5,7 @@
 	"categories": ["Communication"],
 	"alias": ["imessage", "apple", "blue bubble", "text message", "ios", "sms", "photon"],
 	"resources": {
-		"credentialDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n" }],
-		"primaryDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n/imessage" }]
+		"credentialDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n" }],
+		"primaryDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n/imessage" }]
 	}
 }

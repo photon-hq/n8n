@@ -38,7 +38,7 @@ export class PhotonOAuth2Api implements ICredentialType {
 
 	icon = 'file:../nodes/shared/photon.svg' as const;
 
-	documentationUrl = 'https://docs.photon.codes/integrations/n8n';
+	documentationUrl = 'https://photon.codes/docs/beta/integrations/n8n';
 
 	dynamicClientRegistration = true;
 

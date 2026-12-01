@@ -5,7 +5,7 @@
 	"categories": ["Communication"],
 	"alias": ["imessage", "whatsapp", "sms", "telegram", "text message", "chat", "ai agent", "photon"],
 	"resources": {
-		"credentialDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n" }],
-		"primaryDocumentation": [{ "url": "https://docs.photon.codes/integrations/n8n" }]
+		"credentialDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n" }],
+		"primaryDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n" }]
 	}
 }

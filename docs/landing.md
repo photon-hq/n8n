@@ -35,7 +35,7 @@ Three steps, with one screenshot each. TODO(screenshots)
 2. **Connect Photon.** Create the Photon credential and click **Connect**. Your project comes with a shared iMessage line.
 3. **Text your line.** Add your number as a contact, text the line, and watch the trigger fire. Add a reply step and you're live.
 
-Link: Read the 5-minute guide. TODO(link: docs/imessage.md on docs.photon.codes)
+Link: Read the 5-minute guide. TODO(link: https://photon.codes/docs/beta/integrations/n8n/imessage)
 
 ## 3. Why Photon
 
