@@ -14,14 +14,3 @@ export const API_VERSION = '2026-07-01';
 
 /** Photon's API, used when the credential has no Custom API URL. */
 export const DEFAULT_API_BASE_URL = 'https://api.photon.codes';
-
-export const OAUTH_SCOPES = [
-	'openid',
-	'offline_access',
-	'organization:read',
-	'organization:read_projects',
-	'project:read',
-	'project:write',
-	'platforms:read',
-	'platforms:write',
-];

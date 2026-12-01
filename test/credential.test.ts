@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PhotonOAuth2Api } from '../credentials/PhotonOAuth2Api.credentials';
+import { DEFAULT_API_BASE_URL } from '../nodes/shared/constants';
 
 const credential = new PhotonOAuth2Api();
 const property = (name: string) => credential.properties.find((p) => p.name === name);
@@ -35,6 +36,10 @@ describe('PhotonOAuth2Api credential', () => {
 		const baseURL = String(credential.test.request.baseURL);
 		expect(baseURL).toContain('$credentials["customApiUrl"]');
 		expect(baseURL).toContain('https://api.photon.codes');
+
+		// The nodes fall back to the same API as the credential.
+		expect(serverUrl).toContain(`"${DEFAULT_API_BASE_URL}"`);
+		expect(property('customApiUrl')?.placeholder).toBe(DEFAULT_API_BASE_URL);
 	});
 
 	it('offers no custom OAuth app: no client ID or secret, no Automatic / Custom OAuth2 picker', () => {

@@ -1,7 +1,7 @@
 import type { ICredentialTestRequest, ICredentialType, INodeProperties } from 'n8n-workflow';
 
-// Values are inlined because credential files must not import node code.
-// Keep them in sync with nodes/shared/constants.ts.
+// Values are inlined because credential files must not import node code. API_URL must equal
+// DEFAULT_API_BASE_URL in nodes/shared/constants.ts (test/credential.test.ts checks it).
 const API_URL = 'https://api.photon.codes';
 const AUTH_URL = 'https://oauth.photon.codes/oauth2/auth';
 const TOKEN_URL = 'https://oauth.photon.codes/oauth2/token';
