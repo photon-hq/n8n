@@ -201,8 +201,9 @@ export async function uploadBinary(
 			`The file in "${binaryProperty}" is ${formatMegabytes(bytes)}. Photon accepts files up to ${formatMegabytes(MAX_ATTACHMENT_BYTES)}.`,
 			{ itemIndex, description: 'Send a smaller file, or compress it first.' },
 		);
-	// Binary data stored outside memory reports its size; check it before loading the bytes.
-	if (typeof binary.bytes === 'number' && binary.bytes > MAX_ATTACHMENT_BYTES) {
+	// Binary data stored outside memory (it has an id) reports its size; check it before loading
+	// the bytes. In-memory data is measured below instead: its `bytes` can be stale.
+	if (binary.id && typeof binary.bytes === 'number' && binary.bytes > MAX_ATTACHMENT_BYTES) {
 		throw tooLarge(binary.bytes);
 	}
 

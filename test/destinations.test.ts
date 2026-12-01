@@ -420,6 +420,21 @@ describe('createDestination: events changed', () => {
 		expect(staticData.destination).toEqual(stored());
 	});
 
+	it("never patches another instance's destination, and reports the conflict instead", async () => {
+		const { ctx, staticData } = makeCtx({ staticData: { destination: stored() } });
+		const theirs = remote('pho_whd_stored', URL_PROD, OTHER_INSTANCE_NAME);
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.method === 'GET' ? theirs : {},
+		);
+		paginate.mockResolvedValue([theirs]);
+		await expect(createDestination(ctx, { projectId: PROJECT, events: NEW_EVENTS })).rejects.toThrow(
+			/Another n8n instance/,
+		);
+		expect(calls('PATCH')).toHaveLength(0);
+		expect(calls('DELETE')).toHaveLength(0);
+		expect(staticData.destination).toEqual(stored());
+	});
+
 	it('replaces the destination when it is disabled or on another API version', async () => {
 		for (const extra of [{ status: 'disabled' }, { apiVersion: '2025-01-01' }]) {
 			request.mockReset();
@@ -446,7 +461,9 @@ describe('deleteDestination', () => {
 		const { ctx, staticData } = makeCtx({
 			staticData: { destination: stored(), seenWebhooks: [['a', 1]] },
 		});
-		request.mockResolvedValueOnce(remote('pho_whd_stored', URL_PROD));
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.method === 'GET' ? remote('pho_whd_stored', URL_PROD) : {},
+		);
 		expect(await deleteDestination(ctx)).toBe(true);
 		expect(calls('DELETE')[0].path).toBe(
 			`/v1/projects/${PROJECT}/webhooks/destinations/pho_whd_stored`,
@@ -497,13 +514,27 @@ describe('deleteDestination', () => {
 	it('after deleting the stored destination, also deletes a newer unsaved one for the same URL', async () => {
 		// A failed re-publish: the stored D1 is from before it, the D2 it created was never saved.
 		const { ctx } = makeCtx({ staticData: { destination: stored() } });
-		request.mockResolvedValueOnce(undefined);
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.method === 'GET' ? remote('pho_whd_stored', URL_PROD) : {},
+		);
 		paginate.mockResolvedValueOnce([remote('d2_unsaved', URL_PROD), { destinationId: 'x', url: URL_PROD }]);
 		expect(await deleteDestination(ctx)).toBe(true);
 		expect(calls('DELETE').map((call) => call.path)).toEqual([
 			`/v1/projects/${PROJECT}/webhooks/destinations/pho_whd_stored`,
 			`/v1/projects/${PROJECT}/webhooks/destinations/d2_unsaved`,
 		]);
+	});
+
+	it("never deletes another instance's live destination stored by a copy of the workflow", async () => {
+		// A clone with production's WEBHOOK_URL and project: its static data holds production's ID.
+		const { ctx, staticData } = makeCtx({ staticData: { destination: stored() } });
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.method === 'GET' ? remote('pho_whd_stored', URL_PROD, OTHER_INSTANCE_NAME) : {},
+		);
+		paginate.mockResolvedValueOnce([remote('pho_whd_stored', URL_PROD, OTHER_INSTANCE_NAME)]);
+		expect(await deleteDestination(ctx)).toBe(true);
+		expect(calls('DELETE')).toHaveLength(0);
+		expect(staticData.destination).toBeUndefined();
 	});
 
 	it('never fails deactivation when the cleanup lookup fails', async () => {

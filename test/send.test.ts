@@ -864,6 +864,20 @@ describe('Review fixes', () => {
 		expect(rows[0].json).toMatchObject({ contacts: [TO], lines: [LINE_NUMBER] });
 	});
 
+	it('keeps a line whose managedBy is null or empty, as the send path does', async () => {
+		for (const managedBy of [null, '']) {
+			clearRecipientCache();
+			const space = { id: SPACE, platform: 'sms', kind: 'direct', participantIds: [LINE_USER, HUMAN] };
+			const { ctx } = executeContext({ resource: 'conversation', operation: 'find', handle: TO }, [
+				{ items: [space] },
+				{ id: LINE_USER, kind: 'agent', handle: LINE_NUMBER, details: { managedBy } },
+				{ id: HUMAN, kind: 'human', handle: TO },
+			]);
+			const [rows] = await executeAction(ctx, [SMS]);
+			expect(rows[0].json).toMatchObject({ contacts: [TO], lines: [LINE_NUMBER] });
+		}
+	});
+
 	it('refuses an invalid idempotency key before creating users or a conversation', async () => {
 		const { ctx, calls } = executeContext(
 			{ operation: 'send', sendTo: 'contact', from: 'res_line', to: TO, contentKind: 'text', text: 'Hi', options: { idempotencyKey: 'bad key' } },

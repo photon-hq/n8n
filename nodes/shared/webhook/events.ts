@@ -306,17 +306,8 @@ export function isOwnMessage(event: PhotonEvent): boolean {
 	return typeof resourceId === 'string' && resourceId !== '';
 }
 
-/**
- * Remembers accepted webhook-ids in `staticData.seenWebhooks` as [id, seen-at in ms] pairs, oldest
- * first, for SEEN_WEBHOOK_RETENTION_MS and at most `max` of them. Returns true if the id was
- * already seen within that time. Ids from the old `seenWebhookIds` list are kept as seen now.
- */
-export function markSeen(
-	staticData: IDataObject,
-	webhookId: string,
-	max: number = SEEN_WEBHOOK_IDS_MAX,
-	now: number = Date.now(),
-): boolean {
+/** The remembered [id, seen-at] pairs still within SEEN_WEBHOOK_RETENTION_MS, oldest first. */
+function freshSeen(staticData: IDataObject, now: number): Array<[string, number]> {
 	const entries: Array<[string, number]> = [];
 	if (Array.isArray(staticData.seenWebhooks)) {
 		for (const entry of staticData.seenWebhooks as unknown[]) {
@@ -330,13 +321,34 @@ export function markSeen(
 			}
 		}
 	}
+	// The old format (a list of ids, no times): count them as seen now.
 	if (Array.isArray(staticData.seenWebhookIds)) {
 		for (const id of staticData.seenWebhookIds as unknown[]) {
 			if (typeof id === 'string') entries.push([id, now]);
 		}
-		delete staticData.seenWebhookIds;
 	}
-	const fresh = entries.filter(([, seenAt]) => now - seenAt < SEEN_WEBHOOK_RETENTION_MS);
+	return entries.filter(([, seenAt]) => now - seenAt < SEEN_WEBHOOK_RETENTION_MS);
+}
+
+/** Whether the webhook-id was accepted within SEEN_WEBHOOK_RETENTION_MS. Doesn't record it. */
+export function hasSeen(staticData: IDataObject, webhookId: string, now: number = Date.now()): boolean {
+	return freshSeen(staticData, now).some(([id]) => id === webhookId);
+}
+
+/**
+ * Remembers an accepted webhook-id in `staticData.seenWebhooks` as [id, seen-at in ms] pairs,
+ * oldest first, for SEEN_WEBHOOK_RETENTION_MS and at most `max` of them. Returns true if the id was
+ * already seen within that time. Ids from the old `seenWebhookIds` list are kept as seen now.
+ * Call it only once a delivery is accepted, so a rejected one can be retried.
+ */
+export function markSeen(
+	staticData: IDataObject,
+	webhookId: string,
+	max: number = SEEN_WEBHOOK_IDS_MAX,
+	now: number = Date.now(),
+): boolean {
+	const fresh = freshSeen(staticData, now);
+	delete staticData.seenWebhookIds;
 	const wasSeen = fresh.some(([id]) => id === webhookId);
 	const kept = fresh.filter(([id]) => id !== webhookId);
 	kept.push([webhookId, now]);

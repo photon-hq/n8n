@@ -138,6 +138,13 @@ describe('handleWebhook', () => {
 		expect(status).not.toHaveBeenCalledWith(410);
 	});
 
+	it('does not record a rejected delivery, so its retry is processed', async () => {
+		const rejected = delivery({ headerId: 'evt_other' });
+		await handleWebhook(rejected.ctx, [IMESSAGE]);
+		expect(rejected.status).toHaveBeenCalledWith(401);
+		expect(rejected.staticData.seenWebhooks).toBeUndefined();
+	});
+
 	it('skips a delivery it has already seen', async () => {
 		const { ctx, json, staticData } = delivery();
 		expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeDefined();

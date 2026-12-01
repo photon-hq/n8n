@@ -16,7 +16,7 @@ import {
 	destinationExists,
 	getStoredDestination,
 } from '../webhook/destinations';
-import { EVENT_TYPES, flattenEvent, isOwnMessage, markSeen } from '../webhook/events';
+import { EVENT_TYPES, flattenEvent, hasSeen, isOwnMessage, markSeen } from '../webhook/events';
 import { verifyWebhookSignature, WebhookVerificationError } from '../webhook/signature';
 import type { PhotonEvent, PhotonResource } from '../types';
 
@@ -218,11 +218,6 @@ export async function handleWebhook(
 		throw asNodeError(ctx.getNode(), error);
 	}
 
-	if (markSeen(staticData, webhookId)) {
-		res.status(200).json({ received: true, duplicate: true });
-		return { noWebhookResponse: true };
-	}
-
 	let event: PhotonEvent;
 	try {
 		event = JSON.parse(rawBody.toString('utf8')) as PhotonEvent;
@@ -235,12 +230,22 @@ export async function handleWebhook(
 		res.status(401).json({ error: 'webhook-id does not match the event.' });
 		return { noWebhookResponse: true };
 	}
+	if (hasSeen(staticData, webhookId)) {
+		res.status(200).json({ received: true, duplicate: true });
+		return { noWebhookResponse: true };
+	}
+	// Recorded only for deliveries answered 200 (skipped or emitted). A rejected one (bad body,
+	// mismatched id, an error while reading it) is not, so Photon's retry is processed again.
+	const accept = () => {
+		markSeen(staticData, webhookId);
+	};
 	const object = (event.data?.object ?? {}) as IDataObject;
 	const platform = object.platform as string | undefined;
 	const options = ctx.getNodeParameter('options', {}) as IDataObject;
 	const events = ctx.getNodeParameter('events', []) as string[];
 
 	const skip = (reason: string): IWebhookResponseData => {
+		accept();
 		res.status(200).json({ received: true, skipped: reason });
 		return { noWebhookResponse: true };
 	};
@@ -274,6 +279,7 @@ export async function handleWebhook(
 		if (!byHandle && !byResource) return skip('line');
 	}
 
+	accept();
 	return { workflowData: [ctx.helpers.returnJsonArray([output])] };
 }
 

@@ -216,7 +216,7 @@ describe('uploadBinary', () => {
 
 	it('refuses a file over the limit before loading or uploading it', async () => {
 		const { ctx, getBinaryDataBuffer } = makeCtx(
-			{ mimeType: 'video/mp4', bytes: MAX_ATTACHMENT_BYTES + 1 },
+			{ mimeType: 'video/mp4', bytes: MAX_ATTACHMENT_BYTES + 1, id: 'filesystem-v2:big.mp4' },
 			Buffer.alloc(0),
 		);
 		const error = await uploadBinary(ctx, args).catch((caught: unknown) => caught);

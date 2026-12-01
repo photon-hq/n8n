@@ -793,8 +793,9 @@ async function findConversations(
 			const user = await getUser(ctx, projectId, userId);
 			if (typeof user.handle !== 'string' || user.handle === '') continue;
 			// A line another project manages is neither this project's line nor a contact.
-			const details = (user.details ?? {}) as IDataObject;
-			if (user.kind === 'agent' && details.managedBy !== undefined) continue;
+			const managedBy = ((user.details ?? {}) as IDataObject).managedBy;
+			const otherProject = managedBy !== undefined && managedBy !== null && managedBy !== '';
+			if (user.kind === 'agent' && otherProject) continue;
 			(user.kind === 'agent' ? lines : contacts).push(user.handle);
 		}
 		out.push({

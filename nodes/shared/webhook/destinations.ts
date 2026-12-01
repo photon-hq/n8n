@@ -49,6 +49,16 @@ function isOwnName(name: unknown): name is string {
 }
 
 /**
+ * Whether this n8n instance created the destination: its name carries this instance's tag, or,
+ * for an instance without an ID, it is untagged. Static data (with the stored destination ID) is
+ * copied with a workflow to other instances, so the ID alone doesn't prove ownership.
+ */
+function ownedByThisInstance(name: unknown, tag: string | undefined): boolean {
+	if (typeof name !== 'string') return false;
+	return tag !== undefined ? name.startsWith(taggedNamePrefix(tag)) : name.startsWith(UNTAGGED_NAME_PREFIX);
+}
+
+/**
  * Short tag for the n8n instance: the first 8 hex chars of sha256(instance ID), so the ID itself
  * is not exposed in Photon. Undefined when n8n provides no instance ID.
  */
@@ -522,7 +532,9 @@ async function updateEvents(
 		remote.status === 'disabled' ||
 		remote.url !== url ||
 		remote.apiVersion !== API_VERSION ||
-		!isOwnName(remote.name)
+		// Another instance's (a copy of this workflow): never patched. The replacement path then
+		// reports the conflict.
+		!ownedByThisInstance(remote.name, instanceTag(ctx))
 	) {
 		return undefined;
 	}
@@ -553,7 +565,12 @@ export async function deleteDestination(ctx: IHookFunctions): Promise<boolean> {
 	const stored = getStoredDestination(staticData);
 	const url = ctx.getNodeWebhookUrl('default');
 	if (stored && stored.url === url) {
-		await deleteRemote(ctx, stored.projectId, stored.id);
+		// Only this instance's: a copy of the workflow on another instance with the same project and
+		// WEBHOOK_URL stores the original's destination ID, and must not delete its live destination.
+		const remote = await getRemote(ctx, stored.projectId, stored.id);
+		if (remote && !remote.deletedAt && ownedByThisInstance(remote.name, instanceTag(ctx))) {
+			await deleteRemote(ctx, stored.projectId, stored.id);
+		}
 	}
 	// Also after deleting the stored one: a failed re-activation may have created a newer
 	// destination for the same URL that was never saved.
