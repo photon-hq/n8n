@@ -1,0 +1,11 @@
+{
+	"node": "n8n-nodes-photon.photonWhatsapp",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"alias": ["whatsapp", "whatsapp business", "wa", "meta", "chat", "message", "photon"],
+	"resources": {
+		"credentialDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n" }],
+		"primaryDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n/whatsapp" }]
+	}
+}

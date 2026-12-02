@@ -1,0 +1,11 @@
+{
+	"node": "n8n-nodes-photon.photonImessage",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"alias": ["imessage", "apple", "blue bubble", "text message", "ios", "sms", "photon"],
+	"resources": {
+		"credentialDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n" }],
+		"primaryDocumentation": [{ "url": "https://photon.codes/docs/beta/integrations/n8n/imessage" }]
+	}
+}
