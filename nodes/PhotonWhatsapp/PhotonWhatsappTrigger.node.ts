@@ -13,7 +13,7 @@ export class PhotonWhatsappTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'WhatsApp Business Trigger',
 		name: 'photonWhatsappTrigger',
-		icon: 'file:whatsapp.svg',
+		icon: { light: 'file:whatsapp.svg', dark: 'file:whatsapp.dark.svg' },
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',

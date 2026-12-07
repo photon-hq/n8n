@@ -14,7 +14,7 @@ export class PhotonSms implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'SMS',
 		name: 'photonSms',
-		icon: 'file:sms.svg',
+		icon: { light: 'file:sms.svg', dark: 'file:sms.dark.svg' },
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',

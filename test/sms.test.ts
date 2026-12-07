@@ -68,7 +68,7 @@ describe('SMS node', () => {
 	it('is named after its file and class', () => {
 		expect(description.name).toBe('photonSms');
 		expect(description.displayName).toBe('SMS');
-		expect(description.icon).toBe('file:sms.svg');
+		expect(description.icon).toEqual({ light: 'file:sms.svg', dark: 'file:sms.dark.svg' });
 	});
 
 	it('says why to pick it over the built-in SMS nodes', () => {

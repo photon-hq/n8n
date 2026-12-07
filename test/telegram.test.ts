@@ -117,7 +117,7 @@ describe('Telegram node description', () => {
 	it('is named for its file and class', () => {
 		expect(description.name).toBe('photonTelegram');
 		expect(new PhotonTelegramTrigger().description.name).toBe('photonTelegramTrigger');
-		expect(description.icon).toBe('file:telegram.svg');
+		expect(description.icon).toEqual({ light: 'file:telegram.svg', dark: 'file:telegram.dark.svg' });
 	});
 
 	it("says why to pick it over n8n's built-in Telegram node", () => {

@@ -13,7 +13,7 @@ export class PhotonTelegramTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Telegram (Photon) Trigger',
 		name: 'photonTelegramTrigger',
-		icon: 'file:telegram.svg',
+		icon: { light: 'file:telegram.svg', dark: 'file:telegram.dark.svg' },
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',

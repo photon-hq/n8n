@@ -14,7 +14,7 @@ export class PhotonTelegram implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Telegram (Photon)',
 		name: 'photonTelegram',
-		icon: 'file:telegram.svg',
+		icon: { light: 'file:telegram.svg', dark: 'file:telegram.dark.svg' },
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',

@@ -13,7 +13,7 @@ export class PhotonImessageTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'iMessage Trigger',
 		name: 'photonImessageTrigger',
-		icon: 'file:imessage.svg',
+		icon: { light: 'file:imessage.svg', dark: 'file:imessage.dark.svg' },
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',

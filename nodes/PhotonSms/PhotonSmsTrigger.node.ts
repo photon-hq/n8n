@@ -13,7 +13,7 @@ export class PhotonSmsTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'SMS Trigger',
 		name: 'photonSmsTrigger',
-		icon: 'file:sms.svg',
+		icon: { light: 'file:sms.svg', dark: 'file:sms.dark.svg' },
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',
