@@ -14,7 +14,7 @@ export class PhotonWhatsapp implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'WhatsApp Business',
 		name: 'photonWhatsapp',
-		icon: 'file:whatsapp.svg',
+		icon: { light: 'file:whatsapp.svg', dark: 'file:whatsapp.dark.svg' },
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',

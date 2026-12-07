@@ -14,7 +14,7 @@ export class PhotonImessage implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'iMessage',
 		name: 'photonImessage',
-		icon: 'file:imessage.svg',
+		icon: { light: 'file:imessage.svg', dark: 'file:imessage.dark.svg' },
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
