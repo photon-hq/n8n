@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write # npm provenance, required by n8n verification
+      id-token: write # npm trusted publishing and provenance (n8n verification requires provenance)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,15 +35,19 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
       - run: npm ci
-      # Release by bumping the version and pushing its tag (npm version patch && git push --follow-tags);
-      # CI publishes the tag. Don't run `npm run release` locally: it would publish from your machine.
+      # Trusted publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - run: npm install -g npm@11.20.0
+      # Release by merging a version bump (npm version patch --no-git-tag-version), then pushing its
+      # tag from main (git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3). CI publishes the tag.
+      # There is no npm token: npm trusts this repository's release.yml, so renaming this file breaks
+      # publishing until the package's trusted publisher on npmjs.com is updated.
+      # Don't run `npm run release` locally: it would publish from your machine, without provenance.
       # prepublishOnly runs `n8n-node prerelease`, which refuses to publish unless RELEASE_MODE is set.
       - name: Publish with provenance
         run: |
           npm run build
           npm publish --provenance --access public
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           RELEASE_MODE: 'true'
       - uses: softprops/action-gh-release@v2
         with:
