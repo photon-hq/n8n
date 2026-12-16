@@ -1,9 +1,9 @@
 import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
 import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
-import { PhotonMessagingTriggerV2 as PhotonMessagingTrigger } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessagingTriggerV2.node';
-import { PhotonSms } from '../packages/n8n-nodes-photon-sms/nodes/PhotonSms/PhotonSms.node';
-import { PhotonSmsTrigger } from '../packages/n8n-nodes-photon-sms/nodes/PhotonSms/PhotonSmsTrigger.node';
+import { PhotonMessagingTrigger } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessagingTrigger.node';
+import { PhotonSms } from '../packages/n8n-nodes-sms/nodes/PhotonSms/PhotonSms.node';
+import { PhotonSmsTrigger } from '../packages/n8n-nodes-sms/nodes/PhotonSms/PhotonSmsTrigger.node';
 import { ALL_CHANNELS, channelFor, SMS } from '../shared/nodes/shared/channels';
 import { PROBLEM_MESSAGES } from '../shared/nodes/shared/errors';
 import { executeAction } from '../shared/nodes/shared/factory/execute';

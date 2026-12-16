@@ -33,15 +33,13 @@ jobs:
       # One package failing to publish must not cancel the others; re-run the failed job.
       fail-fast: false
       matrix:
+        # Folders under packages/. Each publishes as @photon-ai/<folder>.
         package:
           - n8n-nodes-photon
-          # n8n-nodes-imessage (packages/n8n-nodes-imessage, iMessage v1 + v2) is not released
-          # yet: only the photon_dev npm account can publish it. Until its trusted publisher
-          # points here, iMessage ships as n8n-nodes-photon-imessage. See README.md, "n8n-nodes-imessage (not released yet)".
-          - n8n-nodes-photon-imessage
-          - n8n-nodes-photon-whatsapp
-          - n8n-nodes-photon-sms
-          - n8n-nodes-photon-telegram
+          - n8n-nodes-imessage
+          - n8n-nodes-whatsapp
+          - n8n-nodes-sms
+          - n8n-nodes-telegram
     permissions:
       contents: write
       id-token: write # npm trusted publishing and provenance (n8n verification requires provenance)
@@ -64,8 +62,6 @@ jobs:
       # must be published once by hand before a trusted publisher can be added for it (see
       # README.md, "First publish of a new package": a throwaway 0.0.0-stage with
       # `RELEASE_MODE=true npm publish --tag stage --provenance=false --access public`).
-      # n8n-nodes-imessage was published from photon-hq/n8n-nodes-imessage until 0.3.6: before it
-      # joins the matrix, its trusted publisher on npmjs.com must point at this repository's release.yml.
       # For every new or changed trusted publisher: enable "allow
       # npm publish" (newer configs may allow only `npm stage publish` by default, and this workflow
       # runs `npm publish`), and push the tag within 2 days, or the config expires.
@@ -88,3 +84,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
+          # The repository also has v2.0.0, from before the @photon-ai packages restarted at 1.0.0;
+          # without this, no 1.x release would be marked Latest.
+          make_latest: true

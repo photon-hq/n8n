@@ -48,10 +48,6 @@ if (process.argv[2] === undefined) {
 	];
 	for (const dir of packages) {
 		SKIP.add(join(repoRoot, dir, 'nodes', 'shared'));
-		// n8n-nodes-imessage node version 1 is the 0.3.6 code, which n8n verified, kept unchanged so
-		// existing workflows keep working. Its labels use emoji and dashes; it is not checked.
-		SKIP.add(join(repoRoot, dir, 'nodes', 'PhotonIMessage', 'PhotonIMessageV1.node.ts'));
-		SKIP.add(join(repoRoot, dir, 'nodes', 'PhotonIMessage', 'PhotonIMessageTriggerV1.node.ts'));
 	}
 }
 

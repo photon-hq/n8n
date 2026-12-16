@@ -4,7 +4,7 @@ The **WhatsApp Business** node and the **WhatsApp Business Trigger** connect n8n
 
 ## Before you start
 
-- n8n **1.123 or later**, with the `n8n-nodes-photon-whatsapp` community package installed (Settings > Community Nodes > Install).
+- n8n **1.123 or later**, with the `@photon-ai/n8n-nodes-whatsapp` community package installed (Settings > Community Nodes > Install).
 - A Photon account and project.
 - A WhatsApp Business number connected to that project in the Photon Dashboard: open **Project > Platforms > WhatsApp Business** at <https://app.beta.photon.codes/project/platforms/whatsapp-business>. Connecting runs Meta's sign-up popup, which can't run inside n8n, so this one step happens in the dashboard. Photon keeps the Meta access for you after that.
 

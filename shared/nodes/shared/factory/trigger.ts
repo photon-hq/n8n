@@ -23,18 +23,15 @@ import type { PhotonEvent, PhotonResource } from '../types';
 const LINE_HANDLES_KEY = 'lineHandles';
 
 /**
- * How a trigger of several channels picks what to listen to:
- * - `legacyChannelFilter` (Messaging (Photon) Trigger version 1, as in n8n-nodes-photon 0.1.x): an
- *   optional Channels filter, empty for every channel, and no lines.
- * - otherwise (version 2): one required Channel and the required Lines of that channel.
- * `multiChannel` is false for a trigger of one channel, which has an optional "Only These Lines".
+ * `multiChannel` is true for a trigger of several channels, which has one required Channel and the
+ * required Lines of that channel. It is false for a trigger of one channel, which has an optional
+ * "Only These Lines".
  */
 export interface TriggerOptions {
 	multiChannel: boolean;
-	legacyChannelFilter?: boolean;
 }
 
-/** Parameters of a trigger for `channels`. With several channels a channel filter is added. */
+/** Parameters of a trigger for `channels`. With several channels a Channel and its Lines are added. */
 export function buildTriggerProperties(
 	channels: ChannelDefinition[],
 	options: TriggerOptions,
@@ -64,7 +61,7 @@ export function buildTriggerProperties(
 		},
 	);
 
-	if (options.multiChannel && !options.legacyChannelFilter) {
+	if (options.multiChannel) {
 		// The Messaging (Photon) trigger listens to the lines the user picks on one channel, so it
 		// never starts for every line in a project by accident.
 		properties.push(
@@ -143,28 +140,6 @@ export function buildTriggerProperties(
 		},
 	);
 
-	if (options.multiChannel && options.legacyChannelFilter) {
-		properties.push({
-			displayName: 'Channels',
-			name: 'channels',
-			type: 'multiOptions',
-			options: channels.map((channel) => ({ name: channel.displayName, value: channel.platform })),
-			default: [],
-			description: 'Only trigger for these channels. Leave empty for every channel.',
-		});
-		for (const channel of channels) {
-			if (!channel.messagingTriggerNotice) continue;
-			properties.push({
-				displayName: channel.messagingTriggerNotice,
-				name: `${channel.platform}Notice`,
-				type: 'notice',
-				default: '',
-				// Hidden only when Channels lists channels and this one is not among them.
-				displayOptions: { hide: { channels: [{ _cnd: { not: channel.platform } }] } },
-			});
-		}
-	}
-
 	const triggerOptions: INodeProperties[] = [
 		{
 			displayName: 'Ignore Messages Sent by This Project',
@@ -206,10 +181,7 @@ export function buildTriggerProperties(
 }
 
 /** Webhook lifecycle shared by every trigger, for a trigger of `channels`. */
-export function makeTriggerWebhookMethods(
-	channels: ChannelDefinition[],
-	trigger: Pick<TriggerOptions, 'legacyChannelFilter'> = {},
-) {
+export function makeTriggerWebhookMethods(channels: ChannelDefinition[]) {
 	return {
 	default: {
 		async checkExists(this: IHookFunctions): Promise<boolean> {
@@ -225,7 +197,7 @@ export function makeTriggerWebhookMethods(
 			}
 			// Resolve "Only These Lines" first, so a line that can't be resolved fails activation
 			// before a webhook destination is created.
-			await storeLineHandles(this, projectId, channels, trigger);
+			await storeLineHandles(this, projectId, channels);
 			await createDestination(this, { projectId, events });
 			return true;
 		},
@@ -243,7 +215,6 @@ const NON_MESSAGE_CONTENT = new Set(['space.typing.update', 'message.read']);
 export async function handleWebhook(
 	ctx: IWebhookFunctions,
 	channels: ChannelDefinition[],
-	trigger: Pick<TriggerOptions, 'legacyChannelFilter'> = {},
 ): Promise<IWebhookResponseData> {
 	const res = ctx.getResponseObject();
 	const req = ctx.getRequestObject();
@@ -322,23 +293,17 @@ export async function handleWebhook(
 	}
 	if (!platform || !channels.some((channel) => channel.platform === platform)) return skip('channel');
 	if (channels.length > 1) {
-		if (trigger.legacyChannelFilter) {
-			// Version 1: Channels is an optional filter, empty for every channel.
-			const only = ctx.getNodeParameter('channels', []) as string[];
-			if (only.length && !only.includes(platform)) return skip('channel');
-		} else if (ctx.getNodeParameter('channel', '') !== platform) {
-			return skip('channel');
-		}
+		if (ctx.getNodeParameter('channel', '') !== platform) return skip('channel');
 	}
 	if (options.ignoreOwn !== false && event.type === EVENT_TYPES.received && isOwnMessage(event)) {
 		return skip('own message');
 	}
 	const output = flattenEvent(event, { includeRaw: options.includeRaw === true });
-	const lines = selectedLines(ctx, channels, trigger);
-	// Lines are required on the version 2 Messaging trigger (the same condition activation uses).
+	const lines = selectedLines(ctx, channels);
+	// Lines are required on the Messaging trigger (the same condition activation uses).
 	// An empty selection at delivery (for example an expression that resolved to nothing) must not
 	// turn the filter off, so fail closed.
-	if (channels.length > 1 && !trigger.legacyChannelFilter && lines.length === 0) {
+	if (channels.length > 1 && lines.length === 0) {
 		return skip('line');
 	}
 	// Gate on the selection, not on the stored handles: an empty handle list must never turn the
@@ -372,10 +337,7 @@ export async function handleWebhook(
 function selectedLines(
 	ctx: IHookFunctions | IWebhookFunctions,
 	channels: ChannelDefinition[],
-	trigger: Pick<TriggerOptions, 'legacyChannelFilter'>,
 ): string[] {
-	// Version 1 of the Messaging (Photon) trigger has no line field.
-	if (trigger.legacyChannelFilter) return [];
 	const lines =
 		channels.length > 1
 			? ctx.getNodeParameter('lines', [])
@@ -413,11 +375,10 @@ async function storeLineHandles(
 	ctx: IHookFunctions,
 	projectId: string,
 	channels: ChannelDefinition[],
-	trigger: Pick<TriggerOptions, 'legacyChannelFilter'>,
 ): Promise<void> {
 	const staticData = ctx.getWorkflowStaticData('node');
-	const lines = selectedLines(ctx, channels, trigger);
-	const required = channels.length > 1 && !trigger.legacyChannelFilter;
+	const lines = selectedLines(ctx, channels);
+	const required = channels.length > 1;
 	const field = required ? 'Lines' : 'Only These Lines';
 	const channel = required
 		? channels.find((each) => each.platform === ctx.getNodeParameter('channel', ''))

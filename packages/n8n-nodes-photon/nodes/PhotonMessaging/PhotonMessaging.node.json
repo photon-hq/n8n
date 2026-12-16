@@ -1,5 +1,5 @@
 {
-	"node": "n8n-nodes-photon.photonMessaging",
+	"node": "@photon-ai/n8n-nodes-photon.photonMessaging",
 	"nodeVersion": "1.0",
 	"codexVersion": "1.0",
 	"categories": ["Communication"],

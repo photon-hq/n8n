@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { PhotonOAuth2Api } from '../packages/n8n-nodes-photon/credentials/PhotonOAuth2Api.credentials';
-import { PhotonIMessageOAuth2Api } from '../packages/n8n-nodes-imessage/credentials/PhotonIMessageOAuth2Api.credentials';
-import { PhotonImessageOAuth2Api } from '../packages/n8n-nodes-photon-imessage/credentials/PhotonImessageOAuth2Api.credentials';
-import { PhotonSmsOAuth2Api } from '../packages/n8n-nodes-photon-sms/credentials/PhotonSmsOAuth2Api.credentials';
-import { PhotonTelegramOAuth2Api } from '../packages/n8n-nodes-photon-telegram/credentials/PhotonTelegramOAuth2Api.credentials';
-import { PhotonWhatsappOAuth2Api } from '../packages/n8n-nodes-photon-whatsapp/credentials/PhotonWhatsappOAuth2Api.credentials';
+import { PhotonImessageOAuth2Api } from '../packages/n8n-nodes-imessage/credentials/PhotonImessageOAuth2Api.credentials';
+import { PhotonSmsOAuth2Api } from '../packages/n8n-nodes-sms/credentials/PhotonSmsOAuth2Api.credentials';
+import { PhotonTelegramOAuth2Api } from '../packages/n8n-nodes-telegram/credentials/PhotonTelegramOAuth2Api.credentials';
+import { PhotonWhatsappOAuth2Api } from '../packages/n8n-nodes-whatsapp/credentials/PhotonWhatsappOAuth2Api.credentials';
 import { DEFAULT_API_BASE_URL } from '../shared/nodes/shared/constants';
 import { HTTPS_URL, LOCAL_HTTP_URL } from '../shared/nodes/shared/oauth2Credential';
 
@@ -16,7 +15,6 @@ describe('per-package Photon credentials', () => {
 	it('each have a name and display name of their own and share one definition', () => {
 		const all = [
 			new PhotonOAuth2Api(),
-			new PhotonIMessageOAuth2Api(),
 			new PhotonImessageOAuth2Api(),
 			new PhotonWhatsappOAuth2Api(),
 			new PhotonSmsOAuth2Api(),

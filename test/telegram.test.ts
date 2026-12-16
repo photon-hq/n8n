@@ -7,11 +7,11 @@ import { executeAction } from '../shared/nodes/shared/factory/execute';
 import { handleWebhook } from '../shared/nodes/shared/factory/trigger';
 import { assertSendLimits } from '../shared/nodes/shared/limits';
 import { clearRecipientCache } from '../shared/nodes/shared/recipients';
-import { PhotonTelegram } from '../packages/n8n-nodes-photon-telegram/nodes/PhotonTelegram/PhotonTelegram.node';
-import { PhotonTelegramTrigger } from '../packages/n8n-nodes-photon-telegram/nodes/PhotonTelegram/PhotonTelegramTrigger.node';
+import { PhotonTelegram } from '../packages/n8n-nodes-telegram/nodes/PhotonTelegram/PhotonTelegram.node';
+import { PhotonTelegramTrigger } from '../packages/n8n-nodes-telegram/nodes/PhotonTelegram/PhotonTelegramTrigger.node';
 import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
-import { PhotonMessagingTriggerV2 as PhotonMessagingTrigger } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessagingTriggerV2.node';
-import { PhotonIMessageV2 as PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonIMessage/PhotonIMessageV2.node';
+import { PhotonMessagingTrigger } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessagingTrigger.node';
+import { PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessage.node';
 import { fakeContext, n8nHttpError, problem } from './photonHarness';
 
 const MB = 1024 * 1024;

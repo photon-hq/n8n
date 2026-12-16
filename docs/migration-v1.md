@@ -5,7 +5,7 @@ This guide moves workflows from the Photon v1 nodes to the Photon v2 nodes:
 - `n8n-nodes-imessage` up to 0.3.6: nodes **iMessage by Photon** and **iMessage by Photon Trigger** (**On iMessage Event**), credential **iMessage by Photon API** (**Server URL** and **API Key**).
 - `n8n-nodes-spectrum`: nodes **Spectrum by Photon** and **Spectrum Message Trigger** (**On Spectrum Message**), credential **Spectrum Cloud API**.
 
-Both v1 packages use Photon's v1 API: `n8n-nodes-imessage` 0.3.6 talks to your Photon iMessage server with a **Server URL** and **API Key**, and `n8n-nodes-spectrum` uses Spectrum. The v2 nodes, **iMessage** and **iMessage Trigger** in `n8n-nodes-photon-imessage`, use Photon's v2 API with an OAuth credential. Facts about Spectrum below are labelled **Spectrum**; everything about `n8n-nodes-imessage` 0.3.6 comes from that version's nodes.
+Both v1 packages use Photon's v1 API: `n8n-nodes-imessage` 0.3.6 talks to your Photon iMessage server with a **Server URL** and **API Key**, and `n8n-nodes-spectrum` uses Spectrum. The v2 nodes, **iMessage** and **iMessage Trigger** in `@photon-ai/n8n-nodes-imessage`, use Photon's v2 API with an OAuth credential. Facts about Spectrum below are labelled **Spectrum**; everything about `n8n-nodes-imessage` 0.3.6 comes from that version's nodes.
 
 ## Should you switch now?
 
@@ -32,18 +32,18 @@ What you get in v2:
 - Received files and voice notes listed in the trigger output.
 - Replies that pick the line from the conversation.
 - **Get**, **Get Many** and **Mark as Read** for messages, and **Contact** > **Add** / **Remove** for shared lines.
-- WhatsApp, SMS and Telegram nodes, each with its own **Photon (...) OAuth2 API** credential, in `n8n-nodes-photon-whatsapp`, `n8n-nodes-photon-sms` and `n8n-nodes-photon-telegram`, and all channels in one node with **Messaging (Photon)** in `n8n-nodes-photon`.
+- WhatsApp, SMS and Telegram nodes, each with its own **Photon (...) OAuth2 API** credential, in `@photon-ai/n8n-nodes-whatsapp`, `@photon-ai/n8n-nodes-sms` and `@photon-ai/n8n-nodes-telegram`, and all channels in one node with **Messaging (Photon)** in `@photon-ai/n8n-nodes-photon`.
 - **Retry on Fail** that never sends twice.
 
-## 1. Install n8n-nodes-photon-imessage
+## 1. Install @photon-ai/n8n-nodes-imessage
 
 You need n8n 1.123 or later. Keep `n8n-nodes-imessage` installed for now: your v1 workflows keep running on it while you move them.
 
 1. Go to **Settings** > **Community Nodes**.
 2. Click **Install a community node**.
-3. Enter `n8n-nodes-photon-imessage` and click **Install**.
+3. Enter `@photon-ai/n8n-nodes-imessage` and click **Install**.
 
-On n8n Cloud you can also search for **iMessage** in the nodes panel. TODO(confirm: available once n8n has verified `n8n-nodes-photon-imessage`.)
+On n8n Cloud you can also search for **iMessage** in the nodes panel. TODO(confirm: available once n8n has verified `@photon-ai/n8n-nodes-imessage`.)
 
 ## 2. Connect the Photon credential
 

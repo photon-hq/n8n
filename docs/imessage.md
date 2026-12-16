@@ -1,6 +1,6 @@
 # Send and receive iMessages in n8n
 
-The **iMessage** and **iMessage Trigger** nodes let an n8n workflow answer iMessages and send them. They come in the `n8n-nodes-photon-imessage` package and run on Photon.
+The **iMessage** and **iMessage Trigger** nodes let an n8n workflow answer iMessages and send them. They come in the `@photon-ai/n8n-nodes-imessage` package and run on Photon.
 
 You can send your first reply in about 5 minutes.
 
@@ -50,15 +50,15 @@ This builds a workflow that answers every iMessage your line receives.
 On n8n Cloud:
 
 1. Open the nodes panel and search for **iMessage**.
-2. Pick **iMessage** from `n8n-nodes-photon-imessage` and click **Install**.
+2. Pick **iMessage** from `@photon-ai/n8n-nodes-imessage` and click **Install**.
 
-TODO(confirm): n8n Cloud only lists verified community nodes. This works once n8n has verified `n8n-nodes-photon-imessage`. Until then, the nodes panel only offers other iMessage nodes, such as the Photon v1 nodes in `n8n-nodes-imessage`.
+TODO(confirm): n8n Cloud only lists verified community nodes. This works once n8n has verified `@photon-ai/n8n-nodes-imessage`. Until then, the nodes panel only offers other iMessage nodes, such as the Photon v1 nodes in `n8n-nodes-imessage`.
 
 On self-hosted n8n:
 
 1. Go to **Settings** > **Community Nodes**.
 2. Click **Install a community node**.
-3. Enter `n8n-nodes-photon-imessage`, accept the risk notice and click **Install**.
+3. Enter `@photon-ai/n8n-nodes-imessage`, accept the risk notice and click **Install**.
 
 ### 2. Add iMessage Trigger and create the credential
 

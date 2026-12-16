@@ -10,7 +10,7 @@ person up or open a chat, so the node always replies in a conversation the trigg
 ## Requirements
 
 - n8n 1.123 or later.
-- The `n8n-nodes-photon-telegram` community package, and a **Photon (Telegram) OAuth2 API** credential connected to your Photon
+- The `@photon-ai/n8n-nodes-telegram` community package, and a **Photon (Telegram) OAuth2 API** credential connected to your Photon
   account.
 - A Photon project with a Telegram bot connected.
 

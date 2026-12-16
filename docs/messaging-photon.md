@@ -2,7 +2,7 @@
 
 **Messaging (Photon)** and **Messaging (Photon) Trigger** handle iMessage, WhatsApp, SMS and Telegram from one node. Use them when one workflow answers people on several channels, for example one AI agent for every channel.
 
-For a single channel, the channel nodes are simpler: [iMessage](imessage.md), [WhatsApp](whatsapp.md), [SMS](sms.md) and [Telegram](telegram.md). Each comes in its own package (`n8n-nodes-photon-imessage`, `n8n-nodes-photon-whatsapp`, `n8n-nodes-photon-sms` and `n8n-nodes-photon-telegram`), and each has its own Photon credential, so you can install them together.
+For a single channel, the channel nodes are simpler: [iMessage](imessage.md), [WhatsApp](whatsapp.md), [SMS](sms.md) and [Telegram](telegram.md). Each comes in its own package (`@photon-ai/n8n-nodes-imessage`, `@photon-ai/n8n-nodes-whatsapp`, `@photon-ai/n8n-nodes-sms` and `@photon-ai/n8n-nodes-telegram`), and each has its own Photon credential, so you can install them together.
 
 - [What you need](#what-you-need)
 - [Answer iMessage, WhatsApp, SMS and Telegram with one AI agent](#answer-imessage-whatsapp-sms-and-telegram-with-one-ai-agent)
@@ -13,10 +13,10 @@ For a single channel, the channel nodes are simpler: [iMessage](imessage.md), [W
 
 ## What you need
 
-- n8n 1.123 or later, with `n8n-nodes-photon` installed and a **Photon OAuth2 API** credential. To install:
+- n8n 1.123 or later, with `@photon-ai/n8n-nodes-photon` installed and a **Photon OAuth2 API** credential. To install:
   1. Go to **Settings** > **Community Nodes**.
-  2. Click **Install a community node**, enter `n8n-nodes-photon`, and click **Install**.
-  3. On n8n Cloud, once n8n has verified version 2.0.0, you can instead search for **Messaging** in the nodes panel.
+  2. Click **Install a community node**, enter `@photon-ai/n8n-nodes-photon`, and click **Install**.
+  3. On n8n Cloud, once n8n has verified the package, you can instead search for **Messaging** in the nodes panel.
   4. Add a **Messaging (Photon) Trigger**, choose **Create new credential**, click **Connect** and sign in to Photon. On the consent page, pick your organization, choose **All projects**, and approve.
 - A line on each channel you want to answer. Set them up in the Photon Dashboard. TODO(link)
 - Self-hosted n8n: public `https`. See [Self-hosted n8n and https](imessage.md#self-hosted-n8n-and-https).
@@ -72,7 +72,7 @@ If your project has no Telegram bot, you can leave this step out, and connect **
    - **Limit**: `20`.
    - **Filters** > **Conversation ID**: `{{ $('Incoming').item.json.conversationId }}`.
    - **Tool Description**: **Set Manually**, and **Description**: `Gets the latest messages in this conversation, newest first.`
-     With **Set Automatically**, the model only sees the operation's action, here "Get many messages, newest first in Messaging (Photon)". When you switch to **Set Manually**, n8n fills **Description** with that same text, so replace it. For a tool that sends, the [README](https://www.npmjs.com/package/n8n-nodes-photon#ai-agent-tools) suggests a description with the valid **Channel** values (`imessage`, `whatsapp_business`, `sms`, `telegram`) and each channel's limits.
+     With **Set Automatically**, the model only sees the operation's action, here "Get many messages, newest first in Messaging (Photon)". When you switch to **Set Manually**, n8n fills **Description** with that same text, so replace it. For a tool that sends, the [README](https://www.npmjs.com/package/@photon-ai/n8n-nodes-photon#ai-agent-tools) suggests a description with the valid **Channel** values (`imessage`, `whatsapp_business`, `sms`, `telegram`) and each channel's limits.
 5. Optional: connect a **Simple Memory**. Set **Session ID** to **Define below** and **Key** to `{{ $('Incoming').item.json.conversationId }}`.
 
 Let the last step send the reply. If the agent also has a tool that sends, the person can get two answers.
@@ -173,12 +173,7 @@ Look up a contact, or the conversations they are in, by phone number or email on
 
 ## Messaging (Photon) Trigger reference
 
-The trigger has two versions. New triggers are version 2. Version 1 is the trigger from `n8n-nodes-photon` 0.1.x, so existing workflows keep running.
-
-- **Version 1** has an optional **Channels** filter. Leave it empty to receive every channel.
-- **Version 2** has a required **Channel** (one per trigger) and required **Lines**. To get version 2 in an existing workflow, add the trigger again.
-
-The fields below are version 2.
+Each trigger listens to one **Channel** and the **Lines** you pick on it. To listen to several channels, add one trigger per channel. Coming from the `n8n-nodes-photon` 0.1.x trigger, which had an optional **Channels** filter? See [Triggers with a Channels filter](https://github.com/photon-hq/n8n/tree/main/packages/n8n-nodes-photon#triggers-with-a-channels-filter).
 
 | Field | Description |
 | --- | --- |

@@ -6,21 +6,22 @@ import packageJson from '../../package.json';
 
 export const PACKAGE_NAME: string = packageJson.name;
 export const PACKAGE_VERSION: string = packageJson.version;
-export const USER_AGENT = `${PACKAGE_NAME}/${PACKAGE_VERSION}`;
+// A User-Agent product can't contain "@" or "/", so the scope joins the name with a dash:
+// @photon-ai/n8n-nodes-sms 1.0.0 sends photon-ai-n8n-nodes-sms/1.0.0.
+export const USER_AGENT = `${PACKAGE_NAME.replace(/^@/, '').replace('/', '-')}/${PACKAGE_VERSION}`;
 
 /**
  * The credential type each package declares (credentials/*.credentials.ts in it). n8n refuses two
  * installed packages that declare the same credential type, so every package has its own. The shared
  * code reads the name of the package it was copied into; tests load shared/ with its own
- * package.json, which has no entry here, so they get the name n8n-nodes-photon declares.
+ * package.json, which has no entry here, so they get the name @photon-ai/n8n-nodes-photon declares.
  */
 export const CREDENTIAL_NAMES: Record<string, string> = {
-	'n8n-nodes-photon': 'photonOAuth2Api',
-	'n8n-nodes-imessage': 'photonIMessageOAuth2Api',
-	'n8n-nodes-photon-imessage': 'photonImessageOAuth2Api',
-	'n8n-nodes-photon-whatsapp': 'photonWhatsappOAuth2Api',
-	'n8n-nodes-photon-sms': 'photonSmsOAuth2Api',
-	'n8n-nodes-photon-telegram': 'photonTelegramOAuth2Api',
+	'@photon-ai/n8n-nodes-photon': 'photonOAuth2Api',
+	'@photon-ai/n8n-nodes-imessage': 'photonImessageOAuth2Api',
+	'@photon-ai/n8n-nodes-whatsapp': 'photonWhatsappOAuth2Api',
+	'@photon-ai/n8n-nodes-sms': 'photonSmsOAuth2Api',
+	'@photon-ai/n8n-nodes-telegram': 'photonTelegramOAuth2Api',
 };
 
 // The shared stub (tests) is the only package allowed to fall back. Any other unknown name is a

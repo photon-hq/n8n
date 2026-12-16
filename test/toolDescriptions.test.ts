@@ -7,11 +7,11 @@ import { NodeHelpers } from 'n8n-workflow';
 import type { INode, INodeProperties, INodePropertyOptions, INodeType } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
 import { ALL_CHANNELS } from '../shared/nodes/shared/channels';
-import { PhotonIMessageV2 as PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonIMessage/PhotonIMessageV2.node';
+import { PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessage.node';
 import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
-import { PhotonSms } from '../packages/n8n-nodes-photon-sms/nodes/PhotonSms/PhotonSms.node';
-import { PhotonTelegram } from '../packages/n8n-nodes-photon-telegram/nodes/PhotonTelegram/PhotonTelegram.node';
-import { PhotonWhatsapp } from '../packages/n8n-nodes-photon-whatsapp/nodes/PhotonWhatsapp/PhotonWhatsapp.node';
+import { PhotonSms } from '../packages/n8n-nodes-sms/nodes/PhotonSms/PhotonSms.node';
+import { PhotonTelegram } from '../packages/n8n-nodes-telegram/nodes/PhotonTelegram/PhotonTelegram.node';
+import { PhotonWhatsapp } from '../packages/n8n-nodes-whatsapp/nodes/PhotonWhatsapp/PhotonWhatsapp.node';
 
 const NODES: INodeType[] = [
 	new PhotonImessage(),

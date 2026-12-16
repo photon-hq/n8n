@@ -52,8 +52,7 @@ export interface ChannelDefinition {
 	/** Notice shown at the top of the trigger. */
 	triggerNotice?: string;
 	/**
-	 * Notice shown on the Messaging (Photon) trigger while this channel can trigger it (Channels is
-	 * empty or includes it).
+	 * Notice shown on the Messaging (Photon) trigger while this channel is the chosen Channel.
 	 */
 	messagingTriggerNotice?: string;
 	/** Notice shown on Send message. */

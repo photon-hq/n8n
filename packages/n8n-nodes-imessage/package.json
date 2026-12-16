@@ -1,6 +1,6 @@
 {
-  "name": "n8n-nodes-imessage",
-  "version": "2.0.0",
+  "name": "@photon-ai/n8n-nodes-imessage",
+  "version": "1.0.0",
   "description": "Send and receive iMessages in n8n through Photon",
   "license": "MIT",
   "keywords": [
@@ -36,7 +36,7 @@
     "pretypecheck": "npm run sync",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "scan": "npm run build && node ../../scripts/scan-local.mjs .",
-    "verify:english": "npm run sync && node ../../scripts/verify-english.mjs . --skip nodes/PhotonIMessage/PhotonIMessageV1.node.ts --skip nodes/PhotonIMessage/PhotonIMessageTriggerV1.node.ts",
+    "verify:english": "npm run sync && node ../../scripts/verify-english.mjs .",
     "release": "n8n-node release",
     "prepublishOnly": "node ../../scripts/generate-shrinkwrap.mjs && n8n-node prerelease"
   },
@@ -49,12 +49,11 @@
     "n8nNodesApiVersion": 1,
     "strict": true,
     "credentials": [
-      "dist/credentials/PhotonIMessageApi.credentials.js",
-      "dist/credentials/PhotonIMessageOAuth2Api.credentials.js"
+      "dist/credentials/PhotonImessageOAuth2Api.credentials.js"
     ],
     "nodes": [
-      "dist/nodes/PhotonIMessage/PhotonIMessage.node.js",
-      "dist/nodes/PhotonIMessage/PhotonIMessageTrigger.node.js"
+      "dist/nodes/PhotonImessage/PhotonImessage.node.js",
+      "dist/nodes/PhotonImessage/PhotonImessageTrigger.node.js"
     ]
   },
   "peerDependencies": {

@@ -2,7 +2,7 @@
  * This test reads the packages' files. It is not published.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { INodeType, INodeTypeDescription, IVersionedNodeType } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
 import { CREDENTIAL_NAMES } from '../shared/nodes/shared/constants';
@@ -22,40 +22,31 @@ const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) 
 
 /** Each package's Photon OAuth2 credential: n8n refuses two installed packages with one type name. */
 const OAUTH2_CREDENTIALS: Record<string, { name: string; file: string; displayName: string }> = {
-	'n8n-nodes-photon': {
+	'@photon-ai/n8n-nodes-photon': {
 		name: 'photonOAuth2Api',
 		file: 'PhotonOAuth2Api',
 		displayName: 'Photon OAuth2 API',
 	},
-	'n8n-nodes-imessage': {
-		name: 'photonIMessageOAuth2Api',
-		file: 'PhotonIMessageOAuth2Api',
-		displayName: 'Photon (iMessage V2) OAuth2 API',
-	},
-	'n8n-nodes-photon-imessage': {
+	'@photon-ai/n8n-nodes-imessage': {
 		name: 'photonImessageOAuth2Api',
 		file: 'PhotonImessageOAuth2Api',
 		displayName: 'Photon (iMessage) OAuth2 API',
 	},
-	'n8n-nodes-photon-whatsapp': {
+	'@photon-ai/n8n-nodes-whatsapp': {
 		name: 'photonWhatsappOAuth2Api',
 		file: 'PhotonWhatsappOAuth2Api',
 		displayName: 'Photon (WhatsApp) OAuth2 API',
 	},
-	'n8n-nodes-photon-sms': {
+	'@photon-ai/n8n-nodes-sms': {
 		name: 'photonSmsOAuth2Api',
 		file: 'PhotonSmsOAuth2Api',
 		displayName: 'Photon (SMS) OAuth2 API',
 	},
-	'n8n-nodes-photon-telegram': {
+	'@photon-ai/n8n-nodes-telegram': {
 		name: 'photonTelegramOAuth2Api',
 		file: 'PhotonTelegramOAuth2Api',
 		displayName: 'Photon (Telegram) OAuth2 API',
 	},
-};
-/** n8n-nodes-imessage also keeps the credential of its node version 1. */
-const EXTRA_CREDENTIALS: Record<string, Array<{ name: string; file: string }>> = {
-	'n8n-nodes-imessage': [{ name: 'photonIMessageApi', file: 'PhotonIMessageApi' }],
 };
 
 /** Every node type a package's node files define, with each version of a versioned node. */
@@ -97,27 +88,21 @@ const packages = readdirSync(PACKAGES, { withFileTypes: true })
 	}));
 
 describe('packages', () => {
-	it('are the six Photon packages, each in a folder named after it', () => {
+	it('are the five Photon packages, scoped to @photon-ai, each in a folder named after it', () => {
 		expect(packages.map(({ pkg }) => pkg.name).sort()).toEqual([
-			'n8n-nodes-imessage',
-			'n8n-nodes-photon',
-			'n8n-nodes-photon-imessage',
-			'n8n-nodes-photon-sms',
-			'n8n-nodes-photon-telegram',
-			'n8n-nodes-photon-whatsapp',
+			'@photon-ai/n8n-nodes-imessage',
+			'@photon-ai/n8n-nodes-photon',
+			'@photon-ai/n8n-nodes-sms',
+			'@photon-ai/n8n-nodes-telegram',
+			'@photon-ai/n8n-nodes-whatsapp',
 		]);
-		for (const { dir, pkg } of packages) expect(dir.endsWith(pkg.name)).toBe(true);
+		for (const { dir, pkg } of packages) expect(`@photon-ai/${basename(dir)}`).toBe(pkg.name);
 	});
 
-	it('are all released by release.yml, except n8n-nodes-imessage until we can publish it', () => {
+	it('are all released by release.yml', () => {
 		const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
 		const matrix = [...workflow.matchAll(/^ {10}- (n8n-nodes-[a-z-]+)$/gm)].map((match) => match[1]);
-		expect(matrix.sort()).toEqual(
-			packages
-				.map(({ pkg }) => pkg.name)
-				.filter((name) => name !== 'n8n-nodes-imessage')
-				.sort(),
-		);
+		expect(matrix.sort()).toEqual(packages.map(({ dir }) => basename(dir)).sort());
 	});
 
 	it('share one version, the same as shared/package.json', () => {
@@ -140,18 +125,13 @@ describe('packages', () => {
 		}
 	});
 
-	it('each declare their own Photon credential, and any credential of their own', () => {
+	it('each declare their own Photon credential', () => {
 		for (const { dir, pkg } of packages) {
 			const oauth2 = OAUTH2_CREDENTIALS[pkg.name];
-			const extra = EXTRA_CREDENTIALS[pkg.name] ?? [];
-			expect(pkg.n8n.credentials, pkg.name).toEqual(
-				[...extra.map((c) => c.file), oauth2.file].map(
-					(file) => `dist/credentials/${file}.credentials.js`,
-				),
-			);
-			for (const { name, file } of [{ name: oauth2.name, file: oauth2.file }, ...extra]) {
-				expect(credentialName(dir, file), `${pkg.name}: ${file}`).toBe(name);
-			}
+			expect(pkg.n8n.credentials, pkg.name).toEqual([
+				`dist/credentials/${oauth2.file}.credentials.js`,
+			]);
+			expect(credentialName(dir, oauth2.file), pkg.name).toBe(oauth2.name);
 			expect(CREDENTIAL_NAMES[pkg.name], pkg.name).toBe(oauth2.name);
 			for (const node of pkg.n8n.nodes) {
 				const source = node.replace(/^dist\//, '').replace(/\.js$/, '.ts');
@@ -178,10 +158,7 @@ describe('packages', () => {
 
 	it('have nodes that use only their own package credentials', async () => {
 		for (const { dir, pkg } of packages) {
-			const own = new Set([
-				OAUTH2_CREDENTIALS[pkg.name].name,
-				...(EXTRA_CREDENTIALS[pkg.name] ?? []).map((c) => c.name),
-			]);
+			const own = new Set([OAUTH2_CREDENTIALS[pkg.name].name]);
 			const types = await nodeTypes(dir, pkg);
 			expect(types.length, pkg.name).toBeGreaterThan(0);
 			for (const type of types) {
@@ -235,12 +212,18 @@ describe('packages', () => {
 		}
 	});
 
-	it("name the package in each node's codex", () => {
+	it("name the package and the node in each node's codex", async () => {
 		for (const { dir, pkg } of packages) {
 			for (const node of pkg.n8n.nodes) {
 				const codexPath = join(dir, node.replace(/^dist\//, '').replace(/\.js$/, '.json'));
 				const codex = readJson<{ node: string }>(codexPath);
-				expect(codex.node.split('.')[0], codexPath).toBe(pkg.name);
+				const source = join(dir, node.replace(/^dist\//, '').replace(/\.js$/, ''));
+				const module = (await import(source)) as Record<
+					string,
+					new () => INodeType | IVersionedNodeType
+				>;
+				const { description } = new module[Object.keys(module)[0]]();
+				expect(codex.node, codexPath).toBe(`${pkg.name}.${description.name}`);
 			}
 		}
 	});

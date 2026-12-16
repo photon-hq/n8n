@@ -2,8 +2,8 @@ import { createHmac } from 'node:crypto';
 import type { IDataObject, IHookFunctions, IWebhookFunctions } from 'n8n-workflow';
 import { NodeHelpers, NodeOperationError } from 'n8n-workflow';
 import { describe, expect, it, vi } from 'vitest';
-import { PhotonIMessageTriggerV2 as PhotonImessageTrigger } from '../packages/n8n-nodes-imessage/nodes/PhotonIMessage/PhotonIMessageTriggerV2.node';
-import { PhotonIMessageV2 as PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonIMessage/PhotonIMessageV2.node';
+import { PhotonImessageTrigger } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessageTrigger.node';
+import { PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessage.node';
 import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
 import { ALL_CHANNELS, IMESSAGE, SMS, TELEGRAM } from '../shared/nodes/shared/channels';
 import {
