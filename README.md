@@ -57,13 +57,13 @@ A trusted publisher can only be set up once the package exists on npm, and a ver
 
    ```
    cd packages/<pkg>
-   npm pkg set version=0.0.0-stage
+   npm pkg set version=0.0.1-stage
    RELEASE_MODE=true npm publish --tag stage --provenance=false --access public
    git checkout -- package.json
    rm -f npm-shrinkwrap.json
    ```
 
-   `RELEASE_MODE` is needed because `prepublishOnly` runs `n8n-node prerelease`, which exits with an error without it. `--provenance=false` is needed because `publishConfig.provenance` is `true`, and a local publish can't make provenance. `--tag stage` is required for a prerelease. On a new package, `latest` may still point at 0.0.0-stage until CI publishes the first release. Check with `npm view <pkg> dist-tags`. Never publish a release version by hand: a hand-published version has no provenance, and CI could then never publish it.
+   `RELEASE_MODE` is needed because `prepublishOnly` runs `n8n-node prerelease`, which exits with an error without it. `--provenance=false` is needed because `publishConfig.provenance` is `true`, and a local publish can't make provenance. `--tag stage` is required for a prerelease. npm refuses `0.0.0-stage` for a new package, so use `0.0.1-stage`. On a new package, `latest` may still point at 0.0.1-stage until CI publishes the first release. Check with `npm view <pkg> dist-tags`. Never publish a release version by hand: a hand-published version has no provenance, and CI could then never publish it.
 
    A new package can take several minutes to show up on the registry (`npm view` answers 404 until then). Publishing the same version again in that time fails with `403 ... You cannot publish using the version`, because the version is already taken. `npm access list packages <your-npm-user>` lists the package as soon as it exists.
 

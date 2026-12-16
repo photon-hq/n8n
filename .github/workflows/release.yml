@@ -60,7 +60,7 @@ jobs:
       # There is no npm token: npm trusts this repository's release.yml, so renaming this file breaks
       # publishing until every package's trusted publisher on npmjs.com is updated. A new package
       # must be published once by hand before a trusted publisher can be added for it (see
-      # README.md, "First publish of a new package": a throwaway 0.0.0-stage with
+      # README.md, "First publish of a new package": a throwaway 0.0.1-stage with
       # `RELEASE_MODE=true npm publish --tag stage --provenance=false --access public`).
       # For every new or changed trusted publisher: enable "allow
       # npm publish" (newer configs may allow only `npm stage publish` by default, and this workflow
