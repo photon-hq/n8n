@@ -14,7 +14,7 @@ export class PhotonMessaging implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'Messaging (Photon)',
 		name: 'photonMessaging',
-		icon: 'file:../shared/photon.svg',
+		icon: 'file:photon.svg',
 		group: ['output'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["channel"]}}',
