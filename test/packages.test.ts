@@ -101,7 +101,9 @@ describe('packages', () => {
 
 	it('are all released by release.yml', () => {
 		const workflow = readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
-		const matrix = [...workflow.matchAll(/^ {10}- (n8n-nodes-[a-z-]+)$/gm)].map((match) => match[1]);
+		const matrix = [...workflow.matchAll(/^ {10}- (n8n-nodes-[a-z-]+)$/gm)].map(
+			(match) => match[1],
+		);
 		expect(matrix.sort()).toEqual(packages.map(({ dir }) => basename(dir)).sort());
 	});
 
@@ -207,6 +209,11 @@ describe('packages', () => {
 					expect(icon, node).toMatch(/^file:/);
 					const path = join(mainDir, String(icon).replace(/^file:/, ''));
 					expect(existsSync(path), `${pkg.name} ${node}: ${icon}`).toBe(true);
+					// n8n's scan lints the GitHub source, where the synced nodes/shared copy doesn't exist.
+					expect(
+						path.startsWith(join(dir, 'nodes', 'shared')),
+						`${pkg.name} ${node}: ${icon}`,
+					).toBe(false);
 				}
 			}
 		}

@@ -1,6 +1,6 @@
 {
   "name": "@photon-ai/n8n-nodes-sms",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Send and receive SMS and MMS in n8n through Photon",
   "license": "MIT",
   "keywords": [
