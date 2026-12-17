@@ -76,7 +76,7 @@ function stored(overrides: Partial<StoredDestination> = {}): StoredDestination {
 
 function remote(id: string, url: string, name = NAME, extra = {}) {
 	return {
-		destinationId: id,
+		id,
 		name,
 		url,
 		enabledEvents: [...EVENTS],
@@ -170,10 +170,9 @@ describe('createDestination', () => {
 	it('creates with a fresh idempotency key and stores the secret', async () => {
 		const { ctx, staticData } = makeCtx();
 		paginate.mockResolvedValue([]);
-		request.mockResolvedValue({
-			destination: remote('pho_whd_new', URL_PROD),
-			signingSecret: 'whsec_bmV3',
-		});
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.method === 'POST' ? { ...remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' } : {},
+		);
 
 		const result = await createDestination(ctx, { projectId: PROJECT, events: EVENTS });
 
@@ -197,6 +196,90 @@ describe('createDestination', () => {
 
 		await createDestination(ctx, { projectId: PROJECT, events: EVENTS });
 		expect(calls('POST')[1].idempotencyKey).not.toBe(post.idempotencyKey);
+	});
+
+	it('rotates the secret when the create comes back as a replay without one', async () => {
+		const { ctx, staticData } = makeCtx();
+		paginate.mockResolvedValue([]);
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.path.endsWith('/secret-rotations')
+				? { signingSecret: 'whsec_cm90YXRlZA', previousSecretExpiresAt: null }
+				: { ...remote('pho_whd_new', URL_PROD), signingSecret: null },
+		);
+
+		const result = await createDestination(ctx, { projectId: PROJECT, events: EVENTS });
+
+		expect(result.signingSecret).toBe('whsec_cm90YXRlZA');
+		expect(staticData.destination).toEqual(result);
+		const rotation = calls('POST')[1];
+		expect(rotation.path).toBe(
+			`/v1/projects/${PROJECT}/webhooks/destinations/pho_whd_new/secret-rotations`,
+		);
+		expect(rotation.body).toEqual({ overlapSeconds: 0 });
+		expect(rotation.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+	});
+
+	it('stores nothing and says how to recover when the rotation has no secret either', async () => {
+		const { ctx, staticData } = makeCtx();
+		paginate.mockResolvedValue([]);
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
+			options.path.endsWith('/secret-rotations')
+				? { signingSecret: null, previousSecretExpiresAt: null }
+				: { ...remote('pho_whd_new', URL_PROD), signingSecret: null },
+		);
+
+		await expect(createDestination(ctx, { projectId: PROJECT, events: EVENTS })).rejects.toThrow(
+			'did not return its signing secret',
+		);
+		expect(staticData.destination).toBeUndefined();
+	});
+
+	it('retries a replayed rotation once with a fresh idempotency key', async () => {
+		const { ctx } = makeCtx();
+		paginate.mockResolvedValue([]);
+		let rotations = 0;
+		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) => {
+			if (!options.path.endsWith('/secret-rotations')) {
+				return { ...remote('pho_whd_new', URL_PROD), signingSecret: null };
+			}
+			rotations += 1;
+			return { signingSecret: rotations === 1 ? null : 'whsec_cm90YXRlZA', previousSecretExpiresAt: null };
+		});
+
+		const result = await createDestination(ctx, { projectId: PROJECT, events: EVENTS });
+
+		expect(result.signingSecret).toBe('whsec_cm90YXRlZA');
+		const [, first, second] = calls('POST');
+		expect(calls('POST')).toHaveLength(3);
+		expect(second.idempotencyKey).not.toBe(first.idempotencyKey);
+	});
+
+	it.each([{ destinationId: 'pho_whd_old', signingSecret: 'whsec_x' }, { id: 7, signingSecret: 'whsec_x' }])(
+		'fails and stores nothing when the create response has no string id (%j)',
+		async (body) => {
+			const { ctx, staticData } = makeCtx();
+			paginate.mockResolvedValue([]);
+			request.mockResolvedValue(body);
+
+			const error = await createDestination(ctx, { projectId: PROJECT, events: EVENTS }).catch((e) => e);
+
+			expect(error).toBeInstanceOf(NodeOperationError);
+			expect(error.message).toMatch(/without an id/);
+			expect(staticData.destination).toBeUndefined();
+			expect(calls('POST')).toHaveLength(1);
+		},
+	);
+
+	it('never sends a DELETE when a listed destination has no id', async () => {
+		const { ctx } = makeCtx();
+		const { id: _id, ...noId } = remote('x', URL_PROD);
+		paginate.mockResolvedValue([noId]);
+
+		await expect(createDestination(ctx, { projectId: PROJECT, events: EVENTS })).rejects.toThrow(
+			/without an id/,
+		);
+		expect(calls('DELETE')).toHaveLength(0);
+		expect(calls('POST')).toHaveLength(0);
 	});
 
 	it('refuses a non-https webhook URL with a NodeOperationError', async () => {
@@ -239,7 +322,7 @@ describe('createDestination', () => {
 		]);
 		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) => {
 			if (options.method === 'POST') {
-				return { destination: remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
+				return { ...remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
 			}
 			if (options.path.endsWith('pho_whd_tunnel')) throw httpError(410);
 			return {};
@@ -270,7 +353,7 @@ describe('createDestination', () => {
 		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) => {
 			if (options.method === 'GET') return remote('pho_whd_stored', URL_PROD);
 			if (options.method === 'POST') {
-				return { destination: remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
+				return { ...remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
 			}
 			return {};
 		});
@@ -290,7 +373,7 @@ describe('createDestination', () => {
 		paginate.mockResolvedValue([]);
 		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) => {
 			if (options.method === 'GET') throw httpError(403);
-			return { destination: remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
+			return { ...remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
 		});
 		await createDestination(ctx, { projectId: PROJECT, events: EVENTS });
 		expect(calls('DELETE')).toHaveLength(0);
@@ -358,7 +441,7 @@ describe('createDestination', () => {
 			remote('pho_whd_tunnel', `https://a.ngrok.app/webhook/${WEBHOOK_ID}/webhook`, NAME),
 		]);
 		request.mockResolvedValue({
-			destination: remote('pho_whd_new', URL_PROD),
+			...remote('pho_whd_new', URL_PROD),
 			signingSecret: 'whsec_bmV3',
 		});
 		await createDestination(ctx, { projectId: PROJECT, events: EVENTS });
@@ -450,7 +533,7 @@ describe('createDestination: events changed', () => {
 			request.mockImplementation(async (_ctx, options: PhotonRequestOptions) => {
 				if (options.method === 'GET') return remote('pho_whd_stored', URL_PROD, NAME, extra);
 				if (options.method === 'POST') {
-					return { destination: remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
+					return { ...remote('pho_whd_new', URL_PROD), signingSecret: 'whsec_bmV3' };
 				}
 				return {};
 			});
@@ -523,7 +606,7 @@ describe('deleteDestination', () => {
 		request.mockImplementation(async (_ctx, options: PhotonRequestOptions) =>
 			options.method === 'GET' ? remote('pho_whd_stored', URL_PROD) : {},
 		);
-		paginate.mockResolvedValueOnce([remote('d2_unsaved', URL_PROD), { destinationId: 'x', url: URL_PROD }]);
+		paginate.mockResolvedValueOnce([remote('d2_unsaved', URL_PROD), { id: 'x', url: URL_PROD }]);
 		expect(await deleteDestination(ctx)).toBe(true);
 		expect(calls('DELETE').map((call) => call.path)).toEqual([
 			`/v1/projects/${PROJECT}/webhooks/destinations/pho_whd_stored`,
