@@ -10,7 +10,7 @@ person up or open a chat, so the node always replies in a conversation the trigg
 ## Requirements
 
 - n8n 1.123 or later.
-- The `n8n-nodes-photon` community package, and a Photon credential connected to your Photon
+- The `@photon-ai/n8n-nodes-telegram` community package, and a **Photon (Telegram) OAuth2 API** credential connected to your Photon
   account.
 - A Photon project with a Telegram bot connected.
 
@@ -18,7 +18,7 @@ person up or open a chat, so the node always replies in a conversation the trigg
 
 ### 1. Connect a bot in the Photon Dashboard
 
-1. Open your project in the [Photon Dashboard](https://app.photon.codes).
+1. Open your project in the [Photon Dashboard](https://app.beta.photon.codes).
 2. Go to **Platforms > Telegram** and connect a bot. You can create a new bot, whose name and
    username you choose in Telegram, or connect a bot you already manage.
 3. Wait until the bot shows as connected.
@@ -194,11 +194,12 @@ chat ID. Use it when you need those.
 
 The Photon nodes are for workflows that talk to people on several channels:
 
-- **One account for every channel.** The same Photon credential sends and receives iMessage,
-  WhatsApp, SMS and Telegram. There is no bot token in n8n.
-- **One trigger for every channel.** The Messaging (Photon) Trigger receives messages from all
-  of them with the same output fields, and Messaging (Photon) replies on whichever channel the
-  conversation is on.
+- **One account for every channel.** Photon sends and receives iMessage, WhatsApp, SMS and
+  Telegram for you. There is no bot token in n8n.
+- **One reply node for every channel.** Messaging (Photon) replies on whichever channel the
+  conversation is on. Add one Messaging (Photon) Trigger per channel; they all give the same
+  output fields, and they feed one **Incoming** node (see the
+  [recipe](messaging-photon.md#1-messaging-photon-triggers-and-incoming)).
 - **Multi-channel AI agents.** Connect an AI agent once and let it answer on Telegram, iMessage,
   WhatsApp and SMS from one workflow. The nodes can be used as agent tools.
 - **Photon holds the bot's connection to Telegram,** so several workflows can listen to the same

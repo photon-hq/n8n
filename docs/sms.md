@@ -6,10 +6,10 @@ Minimum n8n version: 1.123.
 
 ## Set it up in 5 minutes
 
-1. **Get a number.** In the Photon Dashboard, open your project and go to Platforms > SMS (https://app.photon.codes/project/platforms/sms). Buy a number.
-2. **Register a campaign.** US carriers only deliver business texts from numbers with an approved 10DLC campaign. Register one under 10DLC (https://app.photon.codes/organization/10dlc) and assign it to the number. Approval can take a few days; until then sends fail with a campaign error.
-3. **Install the nodes.** In n8n, go to Settings > Community Nodes, choose Install, and enter `n8n-nodes-photon`.
-4. **Connect Photon.** Add an **SMS Trigger** node to a new workflow. Under Credential, create a new **Photon OAuth2 API** credential and sign in to Photon. Approve every permission it asks for.
+1. **Get a number.** In the Photon Dashboard, open your project and go to Platforms > SMS (https://app.beta.photon.codes/project/platforms/sms). Buy a number.
+2. **Register a campaign.** US carriers only deliver business texts from numbers with an approved 10DLC campaign. Register one under 10DLC (https://app.beta.photon.codes/organization/10dlc) and assign it to the number. Approval can take a few days; until then sends fail with a campaign error.
+3. **Install the nodes.** In n8n, go to Settings > Community Nodes, choose Install, and enter `@photon-ai/n8n-nodes-sms`.
+4. **Connect Photon.** Add an **SMS Trigger** node to a new workflow. Under Credential, create a new **Photon (SMS) OAuth2 API** credential and sign in to Photon. Approve every permission it asks for.
 5. **Receive a text.** In the trigger, pick your project, keep **Trigger On** at New Message, and click **Listen for test event**. On self-hosted n8n, Photon needs an `https` webhook URL first: see [Self-hosted n8n and https](imessage.md#self-hosted-n8n-and-https). Text your Photon number from your own phone. The message appears in the trigger output.
 6. **Reply.** Add an **SMS** node after the trigger. Keep **Send To** at This Conversation (the Conversation ID is filled in from the trigger), type a reply in **Message**, and run the node. The reply arrives on your phone.
 7. **Activate** the workflow so it runs for every incoming text.
@@ -87,12 +87,12 @@ Texts from ordinary phone numbers are delivered. To test the trigger, text your 
 
 | Error | What to do |
 | --- | --- |
-| This number can't send SMS until it has an approved campaign. | Register a 10DLC campaign at https://app.photon.codes/organization/10dlc, assign it to the number and wait for approval. |
+| This number can't send SMS until it has an approved campaign. | Register a 10DLC campaign at https://app.beta.photon.codes/organization/10dlc, assign it to the number and wait for approval. |
 | SMS can only be sent to US mobile numbers. | One-to-one SMS goes to US numbers only. Check the country code of the To number. |
 | Group MMS can only include US and Canadian mobile numbers. | Remove the numbers listed in the error from Recipients. |
 | Group MMS can include at most 8 people. | Split the recipients into groups of 8 or fewer. |
 | Sending is paused because of a billing problem on your Photon account. | Pay the overdue invoices in the Photon Dashboard billing page to resume sending. |
-| This project has no SMS number yet. Buy one in the Photon Dashboard. | Shown in the From list. Buy a number at https://app.photon.codes/project/platforms/sms. |
+| This project has no SMS number yet. Buy one in the Photon Dashboard. | Shown in the From list. Buy a number at https://app.beta.photon.codes/project/platforms/sms. |
 | SMS messages can't be sent as a reply to another message. | Remove Reply to Message ID from the options (Messaging (Photon) node only). |
 | The file in "data" is 3 MB. SMS sends up to 600 KB of media per message. | Send a smaller or compressed file. |
 | SMS can't send audio/x-m4a files. | Convert the file to a supported type (see MMS limits above). |
@@ -103,14 +103,13 @@ The checks on To and Recipients run in n8n before anything is sent. When you rep
 
 ## Why use this instead of n8n's built-in SMS nodes
 
-n8n's built-in SMS nodes each connect to one provider, for one channel. Photon gives you one account, one credential and one trigger for iMessage, SMS, WhatsApp and Telegram. That makes cross-channel workflows simple:
+n8n's built-in SMS nodes each connect to one provider, for one channel. Photon gives you one account for iMessage, SMS, WhatsApp and Telegram, with one trigger per channel and, with Messaging (Photon) from `@photon-ai/n8n-nodes-photon`, one reply node for all of them. That makes cross-channel workflows simple:
 
-- **Fall back from iMessage to SMS.** A text to someone without iMessage fails after it is sent, with the failure code `recipient_unreachable`. Add an iMessage Trigger (or Messaging (Photon) Trigger) on **Failed**, then an If node with these conditions, all of which must be true:
+- **Fall back from iMessage to SMS.** A text to someone without iMessage fails after it is sent, with the failure code `recipient_unreachable`. This needs `@photon-ai/n8n-nodes-imessage` with a **Photon (iMessage) OAuth2 API** credential (for the iMessage Trigger and the iMessage node), alongside `@photon-ai/n8n-nodes-sms` and its credential. With one package and one credential instead, use `@photon-ai/n8n-nodes-photon` (credential **Photon OAuth2 API**): a Messaging (Photon) Trigger with **Channel** set to **iMessage** (your own dedicated lines only, not a shared line) and a Messaging (Photon) node with **Channel** set to **SMS** and **Send To** set to **Contact**. Add the iMessage Trigger (or that Messaging (Photon) Trigger) on **Failed**, then an If node with these conditions, all of which must be true:
   - `{{ $json.failureCode }}` is equal to `recipient_unreachable`;
   - `{{ $json.isGroup }}` is false, because group MMS needs its own recipients list and `to` is empty for groups;
-  - `{{ $json.to }}` matches the regular expression `^\+1\d{10}$`, because SMS only goes to US numbers, and an iMessage `to` can also be an email address or a number from another country;
-  - with the Messaging (Photon) Trigger only: `{{ $json.channel }}` is equal to `imessage`, because that trigger also receives failed WhatsApp messages, which fail with `recipient_unreachable` too.
+  - `{{ $json.to }}` matches the regular expression `^\+1\d{10}$`, because SMS only goes to US numbers, and an iMessage `to` can also be an email address or a number from another country.
 
-  Connect the If node's true output to an SMS node that sends the same `text` to the `to` number. `+1` also covers Canada and the Caribbean, which the SMS node still refuses ("SMS can only be sent to US mobile numbers."). To keep those out of the run too, set the SMS node's Settings > On Error to "Continue (using error output)" and handle that output, for example with a node that reports the `error`: with plain "Continue", a failed SMS (a refused number, but also a billing problem) only leaves an item with `error`, and the run still ends as successful. To also catch sends that the iMessage node itself reports as failed, set its Settings > On Error to "Continue (using error output)" and connect that output to a second SMS node, behind its own check that the number is a US number. Know the risk: the error output can also fire after Photon accepted the iMessage, for example when the connection drops before the answer arrives, so the person can get the text twice, once by iMessage and once by SMS. That output carries only `error`, not the message, so set the SMS node's **To** and **Message** from the node that fed the iMessage node, not from the iMessage node itself (its output is the error). For example, if an **Edit Fields** node prepared `to` and `text`, use `{{ $('Edit Fields').item.json.to }}` and `{{ $('Edit Fields').item.json.text }}`.
-- **One inbox.** The Messaging (Photon) Trigger receives texts from every channel, and the Messaging (Photon) node replies on whichever channel the conversation is on.
+  Connect the If node's true output to an SMS node (or the Messaging (Photon) node, set as above) that sends the same `text` to the `to` number. `+1` also covers Canada and the Caribbean, which the SMS node still refuses ("SMS can only be sent to US mobile numbers."). To keep those out of the run too, set the SMS node's Settings > On Error to "Continue (using error output)" and handle that output, for example with a node that reports the `error`: with plain "Continue", a failed SMS (a refused number, but also a billing problem) only leaves an item with `error`, and the run still ends as successful. To also catch sends that the iMessage node (or the Messaging (Photon) node, set as above) itself reports as failed, set its Settings > On Error to "Continue (using error output)" and connect that output to a second SMS node, behind its own check that the number is a US number. Know the risk: the error output can also fire after Photon accepted the iMessage, for example when the connection drops before the answer arrives, so the person can get the text twice, once by iMessage and once by SMS. That output carries only `error`, not the message, so set the SMS node's **To** and **Message** from the node that fed the iMessage node, not from the iMessage node itself (its output is the error). For example, if an **Edit Fields** node prepared `to` and `text`, use `{{ $('Edit Fields').item.json.to }}` and `{{ $('Edit Fields').item.json.text }}`.
+- **One inbox.** Add one Messaging (Photon) Trigger per channel, feed them all into one No Operation node named **Incoming** (see the [recipe](messaging-photon.md#1-messaging-photon-triggers-and-incoming)), and one Messaging (Photon) node replies on whichever channel the conversation is on.
 - **One bill and one dashboard** for numbers, campaigns and delivery logs.

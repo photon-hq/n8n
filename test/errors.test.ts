@@ -6,7 +6,7 @@ import {
 	pruneValidationIssues,
 	readHttpFailure,
 	toNodeApiError,
-} from '../nodes/shared/errors';
+} from '../shared/nodes/shared/errors';
 import { LEAK_CANARY, n8nHttpError, node, problem } from './photonHarness';
 
 function fullText(error: NodeApiError): string {
@@ -85,7 +85,7 @@ describe('toNodeApiError: API version problems', () => {
 			),
 		);
 		expect(error.message).toMatch(message);
-		expect(error.description).toContain('Update the n8n-nodes-photon package');
+		expect(error.description).toContain('Update this Photon community node package');
 		expect(error.description).toContain('The Photon-Version header is required.');
 		expect(error.description).toContain('Supported API versions: 2026-07-01, 2027-01-01');
 		expect(error.httpCode).toBe(String(status));

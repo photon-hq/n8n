@@ -1,13 +1,13 @@
 import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
-import { PhotonMessagingTrigger } from '../nodes/PhotonMessaging/PhotonMessagingTrigger.node';
-import { PhotonSms } from '../nodes/PhotonSms/PhotonSms.node';
-import { PhotonSmsTrigger } from '../nodes/PhotonSms/PhotonSmsTrigger.node';
-import { ALL_CHANNELS, channelFor, SMS } from '../nodes/shared/channels';
-import { PROBLEM_MESSAGES } from '../nodes/shared/errors';
-import { executeAction } from '../nodes/shared/factory/execute';
-import { makeGetLines } from '../nodes/shared/pickers';
+import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
+import { PhotonMessagingTrigger } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessagingTrigger.node';
+import { PhotonSms } from '../packages/n8n-nodes-sms/nodes/PhotonSms/PhotonSms.node';
+import { PhotonSmsTrigger } from '../packages/n8n-nodes-sms/nodes/PhotonSms/PhotonSmsTrigger.node';
+import { ALL_CHANNELS, channelFor, SMS } from '../shared/nodes/shared/channels';
+import { PROBLEM_MESSAGES } from '../shared/nodes/shared/errors';
+import { executeAction } from '../shared/nodes/shared/factory/execute';
+import { makeGetLines } from '../shared/nodes/shared/pickers';
 import { fakeContext } from './photonHarness';
 
 function prop(properties: INodeProperties[], name: string, resource?: string): INodeProperties {
@@ -50,14 +50,14 @@ describe('SMS channel definition', () => {
 	});
 
 	it('links the empty From state to buying a number and explains filtered verification codes', () => {
-		expect(SMS.emptyState.url).toBe('https://app.photon.codes/project/platforms/sms');
+		expect(SMS.emptyState.url).toBe('https://app.beta.photon.codes/project/platforms/sms');
 		expect(SMS.triggerNotice).toMatch(/verification codes/);
 		expect(SMS.triggerNotice).toMatch(/filtered/);
 	});
 
 	it('links campaign setup from the campaign error', () => {
 		expect(PROBLEM_MESSAGES.SMS_CAMPAIGN_NOT_ELIGIBLE.description).toContain(
-			'https://app.photon.codes/organization/10dlc',
+			'https://app.beta.photon.codes/organization/10dlc',
 		);
 	});
 });
@@ -72,8 +72,7 @@ describe('SMS node', () => {
 	});
 
 	it('says why to pick it over the built-in SMS nodes', () => {
-		expect(description.description).toMatch(/One account and one trigger/);
-		expect(description.description).toMatch(/fall back to SMS/);
+		expect(description.description).toMatch(/fallback when an iMessage fails/);
 	});
 
 	it('offers Send, Get and Get Many on messages, and Find on contacts and conversations', () => {
@@ -128,7 +127,7 @@ describe('Messaging (Photon) with SMS', () => {
 		const action = new PhotonMessaging().description.properties;
 		expect(values(prop(action, 'channel'))).toContain('sms');
 		const trigger = new PhotonMessagingTrigger().description.properties;
-		expect(values(prop(trigger, 'channels'))).toContain('sms');
+		expect(values(prop(trigger, 'channel'))).toContain('sms');
 	});
 
 	it('keeps Reply to Message ID because another channel supports it', () => {
@@ -173,7 +172,7 @@ describe('SMS From list', () => {
 		const getLines = makeGetLines(SMS.platform, SMS.emptyState);
 		await expect(getLines.call(ctx)).rejects.toMatchObject({
 			message: 'This project has no SMS number yet. Buy one in the Photon Dashboard.',
-			description: expect.stringContaining('https://app.photon.codes/project/platforms/sms'),
+			description: expect.stringContaining('https://app.beta.photon.codes/project/platforms/sms'),
 		});
 	});
 });

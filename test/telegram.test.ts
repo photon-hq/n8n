@@ -2,16 +2,16 @@ import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IBinaryData, IDataObject, INodeProperties, IWebhookFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
-import { ALL_CHANNELS, IMESSAGE, TELEGRAM, channelFor } from '../nodes/shared/channels';
-import { executeAction } from '../nodes/shared/factory/execute';
-import { handleWebhook } from '../nodes/shared/factory/trigger';
-import { assertSendLimits } from '../nodes/shared/limits';
-import { clearRecipientCache } from '../nodes/shared/recipients';
-import { PhotonTelegram } from '../nodes/PhotonTelegram/PhotonTelegram.node';
-import { PhotonTelegramTrigger } from '../nodes/PhotonTelegram/PhotonTelegramTrigger.node';
-import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
-import { PhotonMessagingTrigger } from '../nodes/PhotonMessaging/PhotonMessagingTrigger.node';
-import { PhotonImessage } from '../nodes/PhotonImessage/PhotonImessage.node';
+import { ALL_CHANNELS, IMESSAGE, TELEGRAM, channelFor } from '../shared/nodes/shared/channels';
+import { executeAction } from '../shared/nodes/shared/factory/execute';
+import { handleWebhook } from '../shared/nodes/shared/factory/trigger';
+import { assertSendLimits } from '../shared/nodes/shared/limits';
+import { clearRecipientCache } from '../shared/nodes/shared/recipients';
+import { PhotonTelegram } from '../packages/n8n-nodes-telegram/nodes/PhotonTelegram/PhotonTelegram.node';
+import { PhotonTelegramTrigger } from '../packages/n8n-nodes-telegram/nodes/PhotonTelegram/PhotonTelegramTrigger.node';
+import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
+import { PhotonMessagingTrigger } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessagingTrigger.node';
+import { PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessage.node';
 import { fakeContext, n8nHttpError, problem } from './photonHarness';
 
 const MB = 1024 * 1024;
@@ -89,7 +89,7 @@ describe('TELEGRAM definition', () => {
 			'Telegram bots can only message people who have started a chat with the bot.',
 		);
 		expect(TELEGRAM.emptyState.message).toContain('Connect one in the Photon Dashboard');
-		expect(TELEGRAM.emptyState.url).toBe('https://app.photon.codes/project/platforms/telegram');
+		expect(TELEGRAM.emptyState.url).toBe('https://app.beta.photon.codes/project/platforms/telegram');
 	});
 
 	it('carries the Telegram limits', () => {
@@ -122,7 +122,7 @@ describe('Telegram node description', () => {
 
 	it("says why to pick it over n8n's built-in Telegram node", () => {
 		expect(description.description).toMatch(/No bot token in n8n/);
-		expect(description.description).toMatch(/one trigger covers Telegram, iMessage, WhatsApp and SMS/);
+		expect(description.description).toMatch(/several workflows can share one bot/);
 	});
 
 	it('offers Text Format on Edit, as on Send', () => {
@@ -195,7 +195,7 @@ describe('Messaging (Photon) lists Telegram', () => {
 		);
 		expect(optionValues(replyContent)).toContain('album');
 		const trigger = new PhotonMessagingTrigger().description.properties;
-		expect(optionValues(property(trigger, 'channels'))).toContain('telegram');
+		expect(optionValues(property(trigger, 'channel'))).toContain('telegram');
 	});
 });
 

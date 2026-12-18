@@ -1,7 +1,7 @@
 import { NodeHelpers } from 'n8n-workflow';
 import type { INodeParameters, INodeProperties, INodePropertyOptions } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
+import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
 
 /**
  * Messaging (Photon) offers, for each channel, only what that channel supports once the channel

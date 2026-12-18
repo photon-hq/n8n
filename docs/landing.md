@@ -31,8 +31,8 @@ Notes for the page:
 
 Three steps, with one screenshot each. TODO(screenshots)
 
-1. **Install `n8n-nodes-photon`.** Search "iMessage" in the n8n nodes panel, or install it from **Settings** > **Community Nodes**.
-2. **Connect Photon.** Create the Photon credential and click **Connect**. Your project comes with a shared iMessage line.
+1. **Install `@photon-ai/n8n-nodes-imessage`.** Search "iMessage" in the n8n nodes panel, or install it from **Settings** > **Community Nodes**.
+2. **Connect Photon.** Create the **Photon (iMessage) OAuth2 API** credential and click **Connect**. Your project comes with a shared iMessage line.
 3. **Text your line.** Add your number as a contact, text the line, and watch the trigger fire. Add a reply step and you're live.
 
 Link: Read the 5-minute guide. TODO(link: https://photon.codes/docs/beta/integrations/n8n/imessage)
@@ -48,7 +48,7 @@ The iMessage Trigger registers its own webhook when you activate the workflow, a
 Search "iMessage", "WhatsApp", "SMS" or "Telegram" and you'll find a node with that name. Each speaks n8n: **Send To** a contact, a group, or **This Conversation** to reply. Errors tell you what to do next, in plain English.
 
 **One account for every channel**
-One Photon credential covers iMessage, WhatsApp, SMS and Telegram. Use **Messaging (Photon)** to answer all four with one AI agent. Replies go out on the channel and line the message came in on.
+One Photon account covers iMessage, WhatsApp, SMS and Telegram. Each package has its own credential, so you sign in to Photon once per package you install. Use **Messaging (Photon)** to answer all four with one AI agent. Replies go out on the channel and line the message came in on.
 
 Optional fourth card:
 
@@ -73,7 +73,7 @@ TODO(confirm with the channel owners: each tile's copy matches what the WhatsApp
 Cards with a **Use template** button. TODO(links for each)
 
 - **Reply to iMessages with an AI agent.** iMessage Trigger > AI Agent > iMessage reply. Works on the shared line.
-- **Answer iMessage, WhatsApp, SMS and Telegram with one AI agent.** Messaging (Photon) Trigger > AI Agent with Messaging (Photon) as a tool > reply in the same conversation.
+- **Answer iMessage, WhatsApp, SMS and Telegram with one AI agent.** One Messaging (Photon) Trigger per channel > one **Incoming** node (No Operation) > AI Agent with Messaging (Photon) as a tool > reply in the same conversation. One reply node answers every channel.
 
 TODO(decide: more templates, for example "Get notified when a message fails", built on the trigger's **Failed** event.)
 
@@ -90,10 +90,10 @@ Your own number. Start conversations, message groups, and send reminders and ale
 ## 7. FAQ
 
 **Does it work on n8n Cloud?**
-Yes. Search "iMessage" in the nodes panel and install it. TODO(confirm: n8n Cloud lists only verified community nodes; this needs n8n's verification of `n8n-nodes-photon`.)
+Yes. Search "iMessage" in the nodes panel and install it. TODO(confirm: n8n Cloud lists only verified community nodes; this needs n8n to verify `@photon-ai/n8n-nodes-imessage`; until then the nodes panel doesn't offer it.)
 
 **Does it work on self-hosted n8n?**
-Yes, on n8n 1.123 or later. Install `n8n-nodes-photon` from **Settings** > **Community Nodes**. n8n must be reachable over public https so Photon can deliver messages to the trigger. For local testing, a tunnel such as ngrok works.
+Yes, on n8n 1.123 or later. Install `@photon-ai/n8n-nodes-imessage` from **Settings** > **Community Nodes** (or `@photon-ai/n8n-nodes-whatsapp`, `-sms`, `-telegram`, or `@photon-ai/n8n-nodes-photon` for every channel in one node). n8n must be reachable over public https so Photon can deliver messages to the trigger. For local testing, a tunnel such as ngrok works.
 
 **What's the difference between a shared line and a dedicated line?**
 Every project gets a shared iMessage line. It can reply to contacts who texted it first, in direct chats. A dedicated line is your own number: it can start conversations and message groups. Dedicated lines come with a business plan.

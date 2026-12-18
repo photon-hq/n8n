@@ -1,15 +1,15 @@
 import type { IExecuteFunctions, INodeProperties } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
-import { PhotonMessagingTrigger } from '../nodes/PhotonMessaging/PhotonMessagingTrigger.node';
-import { PhotonWhatsapp } from '../nodes/PhotonWhatsapp/PhotonWhatsapp.node';
-import { PhotonWhatsappTrigger } from '../nodes/PhotonWhatsapp/PhotonWhatsappTrigger.node';
-import { ALL_CHANNELS, channelFor, IMESSAGE, WHATSAPP } from '../nodes/shared/channels';
-import { executeAction } from '../nodes/shared/factory/execute';
-import { makeGetLines } from '../nodes/shared/pickers';
-import { RECIPIENT_LIMITS } from '../nodes/shared/recipients';
-import { failureReason } from '../nodes/shared/webhook/events';
+import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
+import { PhotonMessagingTrigger } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessagingTrigger.node';
+import { PhotonWhatsapp } from '../packages/n8n-nodes-whatsapp/nodes/PhotonWhatsapp/PhotonWhatsapp.node';
+import { PhotonWhatsappTrigger } from '../packages/n8n-nodes-whatsapp/nodes/PhotonWhatsapp/PhotonWhatsappTrigger.node';
+import { ALL_CHANNELS, channelFor, IMESSAGE, WHATSAPP } from '../shared/nodes/shared/channels';
+import { executeAction } from '../shared/nodes/shared/factory/execute';
+import { makeGetLines } from '../shared/nodes/shared/pickers';
+import { RECIPIENT_LIMITS } from '../shared/nodes/shared/recipients';
+import { failureReason } from '../shared/nodes/shared/webhook/events';
 import { fakeContext } from './photonHarness';
 
 const WINDOW_SENTENCE =
@@ -53,7 +53,7 @@ describe('WHATSAPP channel definition', () => {
 
 	it('links the empty From state to WhatsApp setup in the Photon Dashboard', () => {
 		expect(WHATSAPP.emptyState.url).toBe(
-			'https://app.photon.codes/project/platforms/whatsapp-business',
+			'https://app.beta.photon.codes/project/platforms/whatsapp-business',
 		);
 		expect(WHATSAPP.emptyState.message).toMatch(/Photon Dashboard/);
 		expect(WHATSAPP.emptyState.message).toMatch(/inside n8n/);
@@ -84,7 +84,6 @@ describe('WhatsApp Business node', () => {
 	it('says why to pick it over the built-in WhatsApp node', () => {
 		expect(description.description).toMatch(/No Meta app/);
 		expect(description.description).toMatch(/no expiring tokens/);
-		expect(description.description).toMatch(/one trigger for every channel/);
 	});
 
 	it('offers Send, Get and Get Many on messages, and Find on contacts and conversations', () => {
@@ -132,7 +131,7 @@ describe('Messaging (Photon) lists WhatsApp Business', () => {
 	});
 
 	it('in the trigger channel filter', () => {
-		const channels = property(new PhotonMessagingTrigger().description.properties, 'channels');
+		const channels = property(new PhotonMessagingTrigger().description.properties, 'channel');
 		expect(channels?.options).toContainEqual({
 			name: 'WhatsApp Business',
 			value: 'whatsapp_business',

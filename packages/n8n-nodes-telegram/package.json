@@ -1,0 +1,65 @@
+{
+  "name": "@photon-ai/n8n-nodes-telegram",
+  "version": "1.0.2",
+  "description": "Reply to Telegram messages as your bot in n8n through Photon",
+  "license": "MIT",
+  "keywords": [
+    "n8n-community-node-package",
+    "telegram",
+    "telegram bot",
+    "photon"
+  ],
+  "author": {
+    "name": "Photon",
+    "email": "support@photon.codes",
+    "url": "https://photon.codes"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/photon-hq/n8n.git",
+    "directory": "packages/n8n-nodes-telegram"
+  },
+  "homepage": "https://github.com/photon-hq/n8n/tree/main/packages/n8n-nodes-telegram#readme",
+  "engines": {
+    "node": ">=20.15.0"
+  },
+  "scripts": {
+    "sync": "node ../../scripts/sync-shared.mjs .",
+    "prebuild": "npm run sync",
+    "build": "n8n-node build",
+    "predev": "npm run sync",
+    "dev": "n8n-node dev",
+    "prelint": "npm run sync",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "pretypecheck": "npm run sync",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "scan": "npm run build && node ../../scripts/scan-local.mjs .",
+    "verify:english": "npm run sync && node ../../scripts/verify-english.mjs .",
+    "release": "n8n-node release",
+    "prepublishOnly": "node ../../scripts/generate-shrinkwrap.mjs && n8n-node prerelease"
+  },
+  "files": [
+    "dist",
+    "!dist/*.tsbuildinfo",
+    "npm-shrinkwrap.json"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/PhotonTelegramOAuth2Api.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/PhotonTelegram/PhotonTelegram.node.js",
+      "dist/nodes/PhotonTelegram/PhotonTelegramTrigger.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

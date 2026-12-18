@@ -1,8 +1,8 @@
 import type { IDataObject } from 'n8n-workflow';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ALL_CHANNELS, SMS, TELEGRAM } from '../nodes/shared/channels';
-import { executeAction } from '../nodes/shared/factory/execute';
-import { clearRecipientCache } from '../nodes/shared/recipients';
+import { ALL_CHANNELS, SMS, TELEGRAM } from '../shared/nodes/shared/channels';
+import { executeAction } from '../shared/nodes/shared/factory/execute';
+import { clearRecipientCache } from '../shared/nodes/shared/recipients';
 import { fakeContext, n8nHttpError, problem } from './photonHarness';
 
 const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';

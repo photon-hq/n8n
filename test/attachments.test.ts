@@ -2,15 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IBinaryData, IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
-vi.mock('../nodes/shared/transport', () => ({ photonRequest: vi.fn() }));
+vi.mock('../shared/nodes/shared/transport', () => ({ photonRequest: vi.fn() }));
 
-import { photonRequest } from '../nodes/shared/transport';
+import { photonRequest } from '../shared/nodes/shared/transport';
 import {
 	MAX_ATTACHMENT_BYTES,
 	buildMultipartRelated,
 	fileContentType,
 	uploadBinary,
-} from '../nodes/shared/attachments';
+} from '../shared/nodes/shared/attachments';
 
 const request = vi.mocked(photonRequest);
 const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';

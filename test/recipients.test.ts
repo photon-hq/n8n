@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IExecuteFunctions } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 
-vi.mock('../nodes/shared/transport', () => ({ photonRequest: vi.fn() }));
-vi.mock('../nodes/shared/idempotency', () => ({
+vi.mock('../shared/nodes/shared/transport', () => ({ photonRequest: vi.fn() }));
+vi.mock('../shared/nodes/shared/idempotency', () => ({
 	idempotencyKey: vi.fn((parts: Record<string, unknown>) => `key:${JSON.stringify(parts)}`),
 	runIndexOf: vi.fn(() => 0),
 }));
 
-import { photonRequest } from '../nodes/shared/transport';
-import { idempotencyKey } from '../nodes/shared/idempotency';
+import { photonRequest } from '../shared/nodes/shared/transport';
+import { idempotencyKey } from '../shared/nodes/shared/idempotency';
 import {
 	InvalidHandleError,
 	clearRecipientCache,
@@ -18,7 +18,7 @@ import {
 	resolveSender,
 	resolveSpace,
 	smsCountry,
-} from '../nodes/shared/recipients';
+} from '../shared/nodes/shared/recipients';
 
 const request = vi.mocked(photonRequest);
 const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';

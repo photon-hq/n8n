@@ -4,13 +4,13 @@ The **WhatsApp Business** node and the **WhatsApp Business Trigger** connect n8n
 
 ## Before you start
 
-- n8n **1.123 or later**, with the `n8n-nodes-photon` community package installed (Settings > Community Nodes > Install).
+- n8n **1.123 or later**, with the `@photon-ai/n8n-nodes-whatsapp` community package installed (Settings > Community Nodes > Install).
 - A Photon account and project.
-- A WhatsApp Business number connected to that project in the Photon Dashboard: open **Project > Platforms > WhatsApp Business** at <https://app.photon.codes/project/platforms/whatsapp-business>. Connecting runs Meta's sign-up popup, which can't run inside n8n, so this one step happens in the dashboard. Photon keeps the Meta access for you after that.
+- A WhatsApp Business number connected to that project in the Photon Dashboard: open **Project > Platforms > WhatsApp Business** at <https://app.beta.photon.codes/project/platforms/whatsapp-business>. Connecting runs Meta's sign-up popup, which can't run inside n8n, so this one step happens in the dashboard. Photon keeps the Meta access for you after that.
 
 ## 5-minute walkthrough
 
-1. **Connect.** Add a **WhatsApp Business Trigger** to a new workflow. Under **Credential to connect with**, create a **Photon OAuth2 API** credential and click **Connect**. Sign in to Photon and allow access.
+1. **Connect.** Add a **WhatsApp Business Trigger** to a new workflow. Under **Credential to connect with**, create a **Photon (WhatsApp) OAuth2 API** credential and click **Connect**. Sign in to Photon and allow access.
 2. **Pick a project.** In **Project**, choose the Photon project that has your WhatsApp Business number.
 3. **Set up the trigger.** **Trigger On** is already set to **New Message**. Click **Listen for test event**, then send a WhatsApp message from your phone to your WhatsApp Business number. The trigger outputs one item with `conversationId`, `messageId`, `from`, `to` and `text`.
 4. **Reply in this conversation.** Add a **WhatsApp Business** node after the trigger. Keep **Resource** on Message, **Operation** on Send and **Send To** on **This Conversation**. **Conversation ID** already reads `{{ $json.conversationId }}` from the trigger. Leave **From** on **Line in the Conversation (Automatic)**: the reply goes out from the number that received the message. Type a **Message** and click **Test step**. The reply arrives on your phone.
@@ -111,7 +111,7 @@ n8n's built-in **WhatsApp Business Cloud** node talks to Meta's API directly. Th
 
 - **No Meta app to create.** You connect your number once in the Photon Dashboard. You don't create a Meta developer app, configure webhooks in Meta, or copy a phone number ID.
 - **No expiring tokens.** Photon holds the Meta access and keeps it valid. n8n only stores a Photon sign-in.
-- **One trigger for every channel.** The trigger registers its own webhook with Photon. With Messaging (Photon), one trigger and one reply node cover WhatsApp, iMessage, SMS and Telegram, so the same workflow answers on every channel.
+- **One reply node for every channel.** The trigger registers its own webhook with Photon. With Messaging (Photon), you add one trigger per channel and one reply node that answers on WhatsApp, iMessage, SMS and Telegram, so the same workflow answers on every channel.
 - **Replies without IDs.** Replying uses the trigger's `conversationId`, and the sending number is picked for you.
 
 What it does not do yet: Photon does not send images, other media or approved template messages over WhatsApp Business, and this node has no Mark as Read or typing indicator. If you need media or templates today, use the built-in node.

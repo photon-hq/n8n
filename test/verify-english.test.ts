@@ -41,6 +41,12 @@ afterEach(() => {
 });
 
 describe('verify-english', () => {
+	it('fails with a usage error when the first argument is an option, not a package directory', () => {
+		const result = spawnSync(process.execPath, [SCRIPT, '--skip', 'nodes'], { encoding: 'utf8' });
+		expect(result.status).toBe(2);
+		expect(result.stderr).toContain('Usage: verify-english.mjs');
+	});
+
 	it('passes plain ASCII, non-ASCII in TypeScript comments, and SVG icons', () => {
 		const dir = fixture({
 			'nodes/Photon/Photon.node.ts':
@@ -69,7 +75,7 @@ describe('verify-english', () => {
 		expect(result.stderr).toContain('Missing targets: README.md');
 	});
 
-	it('passes on this package', () => {
+	it('passes on this repository (every package and shared/)', () => {
 		const result = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8' });
 		expect(result.stderr).toBe('');
 		expect(result.status).toBe(0);

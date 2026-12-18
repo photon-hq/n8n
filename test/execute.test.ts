@@ -1,10 +1,10 @@
 import type { IDataObject, IHttpRequestOptions } from 'n8n-workflow';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ALL_CHANNELS, IMESSAGE, TELEGRAM } from '../nodes/shared/channels';
-import { executeAction } from '../nodes/shared/factory/execute';
-import { idempotencyKey, itemIdempotencyKey } from '../nodes/shared/idempotency';
-import { SHARED_LINE } from '../nodes/shared/pickers';
-import { agentOfSpace, clearRecipientCache } from '../nodes/shared/recipients';
+import { ALL_CHANNELS, IMESSAGE, TELEGRAM } from '../shared/nodes/shared/channels';
+import { executeAction } from '../shared/nodes/shared/factory/execute';
+import { idempotencyKey, itemIdempotencyKey } from '../shared/nodes/shared/idempotency';
+import { SHARED_LINE } from '../shared/nodes/shared/pickers';
+import { agentOfSpace, clearRecipientCache } from '../shared/nodes/shared/recipients';
 import { fakeContext } from './photonHarness';
 
 const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';

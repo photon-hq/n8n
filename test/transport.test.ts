@@ -1,7 +1,7 @@
 import { NodeApiError, sleep } from 'n8n-workflow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { API_VERSION, USER_AGENT } from '../nodes/shared/constants';
-import { apiBaseUrl, parseRetryAfter, photonPaginate, photonRequest } from '../nodes/shared/transport';
+import { API_VERSION, USER_AGENT } from '../shared/nodes/shared/constants';
+import { apiBaseUrl, parseRetryAfter, photonPaginate, photonRequest } from '../shared/nodes/shared/transport';
 import { fakeContext, n8nHttpError, problem } from './photonHarness';
 
 vi.mock('n8n-workflow', async (importOriginal) => {

@@ -4,7 +4,7 @@ import {
 	verifyWebhookSignature,
 	WebhookVerificationError,
 	type HeaderBag,
-} from '../nodes/shared/webhook/signature';
+} from '../shared/nodes/shared/webhook/signature';
 
 // Copied verbatim from @photon-hq/contracts 0.24.0 schemas/test-vectors/standard-webhooks.json
 // (a synthetic interoperability vector, not a credential).

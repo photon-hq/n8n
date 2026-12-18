@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IDataObject } from 'n8n-workflow';
-import { buildSendBody, content } from '../nodes/shared/content';
+import { buildSendBody, content } from '../shared/nodes/shared/content';
 
 /**
  * Hand-written copies of the relevant schemas from the staging OpenAPI spec

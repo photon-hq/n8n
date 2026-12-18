@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NodeOperationError } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import { idempotencyKey, itemIdempotencyKey } from '../nodes/shared/idempotency';
+import { idempotencyKey, itemIdempotencyKey } from '../shared/nodes/shared/idempotency';
 import { fakeContext } from './photonHarness';
 
 const parts = {

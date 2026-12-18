@@ -1,17 +1,17 @@
 /* eslint-disable @n8n/community-nodes/no-restricted-imports, @n8n/community-nodes/no-restricted-globals --
  * Reads README.md to check the suggested tool descriptions. This test is not published.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NodeHelpers } from 'n8n-workflow';
 import type { INode, INodeProperties, INodePropertyOptions, INodeType } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import { ALL_CHANNELS } from '../nodes/shared/channels';
-import { PhotonImessage } from '../nodes/PhotonImessage/PhotonImessage.node';
-import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
-import { PhotonSms } from '../nodes/PhotonSms/PhotonSms.node';
-import { PhotonTelegram } from '../nodes/PhotonTelegram/PhotonTelegram.node';
-import { PhotonWhatsapp } from '../nodes/PhotonWhatsapp/PhotonWhatsapp.node';
+import { ALL_CHANNELS } from '../shared/nodes/shared/channels';
+import { PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessage.node';
+import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
+import { PhotonSms } from '../packages/n8n-nodes-sms/nodes/PhotonSms/PhotonSms.node';
+import { PhotonTelegram } from '../packages/n8n-nodes-telegram/nodes/PhotonTelegram/PhotonTelegram.node';
+import { PhotonWhatsapp } from '../packages/n8n-nodes-whatsapp/nodes/PhotonWhatsapp/PhotonWhatsapp.node';
 
 const NODES: INodeType[] = [
 	new PhotonImessage(),
@@ -130,8 +130,11 @@ describe('tool descriptions per channel', () => {
 		expect(toolDescription(telegram, 'message', 'delete')).toMatch(/message you sent/);
 	});
 
-	it('suggests manual descriptions with the channel facts in the README', () => {
-		const readme = readFileSync(join(__dirname, '..', 'README.md'), 'utf8');
+	it("suggests manual descriptions with the channel facts in the packages' READMEs", () => {
+		const packages = join(__dirname, '..', 'packages');
+		const readme = readdirSync(packages)
+			.map((name) => readFileSync(join(packages, name, 'README.md'), 'utf8'))
+			.join('\n');
 		const suggested = (tool: string) =>
 			readme
 				.split('\n')

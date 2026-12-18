@@ -1,14 +1,36 @@
 import { describe, expect, it } from 'vitest';
-import {
-	HTTPS_URL,
-	LOCAL_HTTP_URL,
-	PhotonOAuth2Api,
-} from '../credentials/PhotonOAuth2Api.credentials';
-import { API_VERSION, DEFAULT_API_BASE_URL } from '../nodes/shared/constants';
+import { PhotonOAuth2Api } from '../packages/n8n-nodes-photon/credentials/PhotonOAuth2Api.credentials';
+import { PhotonImessageOAuth2Api } from '../packages/n8n-nodes-imessage/credentials/PhotonImessageOAuth2Api.credentials';
+import { PhotonSmsOAuth2Api } from '../packages/n8n-nodes-sms/credentials/PhotonSmsOAuth2Api.credentials';
+import { PhotonTelegramOAuth2Api } from '../packages/n8n-nodes-telegram/credentials/PhotonTelegramOAuth2Api.credentials';
+import { PhotonWhatsappOAuth2Api } from '../packages/n8n-nodes-whatsapp/credentials/PhotonWhatsappOAuth2Api.credentials';
+import { API_VERSION, DEFAULT_API_BASE_URL } from '../shared/nodes/shared/constants';
+import { HTTPS_URL, LOCAL_HTTP_URL } from '../shared/nodes/shared/oauth2Credential';
 
 const credential = new PhotonOAuth2Api();
 const property = (name: string) => credential.properties.find((p) => p.name === name);
 const visible = credential.properties.filter((p) => p.type !== 'hidden');
+
+describe('per-package Photon credentials', () => {
+	it('each have a name and display name of their own and share one definition', () => {
+		const all = [
+			new PhotonOAuth2Api(),
+			new PhotonImessageOAuth2Api(),
+			new PhotonWhatsappOAuth2Api(),
+			new PhotonSmsOAuth2Api(),
+			new PhotonTelegramOAuth2Api(),
+		];
+		expect(new Set(all.map((c) => c.name)).size).toBe(all.length);
+		expect(new Set(all.map((c) => c.displayName)).size).toBe(all.length);
+		for (const each of all) {
+			expect(each.extends).toEqual(['oAuth2Api']);
+			expect(each.properties).toEqual(credential.properties);
+			expect(each.test).toEqual(credential.test);
+			expect(each.icon).toBe(credential.icon);
+			expect(each.documentationUrl).toBe(credential.documentationUrl);
+		}
+	});
+});
 
 describe('PhotonOAuth2Api credential', () => {
 	it('sends the same Photon-Version as the nodes from the connection test', () => {

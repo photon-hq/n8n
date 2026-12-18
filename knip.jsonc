@@ -1,0 +1,9 @@
+{
+	// The packages import shared code from their own synced copy
+	// (packages/*/nodes/shared, gitignored, written by scripts/sync-shared.mjs),
+	// so a scan of tracked files can't see these files and exports being used.
+	"ignoreIssues": {
+		"shared/nodes/shared/factory/actionProperties.ts": ["files"],
+		"shared/nodes/shared/oauth2Credential.ts": ["exports"],
+	},
+}

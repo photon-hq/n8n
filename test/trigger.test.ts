@@ -2,17 +2,20 @@ import { createHmac } from 'node:crypto';
 import type { IDataObject, IHookFunctions, IWebhookFunctions } from 'n8n-workflow';
 import { NodeHelpers, NodeOperationError } from 'n8n-workflow';
 import { describe, expect, it, vi } from 'vitest';
-import { PhotonImessageTrigger } from '../nodes/PhotonImessage/PhotonImessageTrigger.node';
-import { PhotonImessage } from '../nodes/PhotonImessage/PhotonImessage.node';
-import { PhotonMessaging } from '../nodes/PhotonMessaging/PhotonMessaging.node';
-import { ALL_CHANNELS, IMESSAGE, SMS, TELEGRAM } from '../nodes/shared/channels';
+import { PhotonImessageTrigger } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessageTrigger.node';
+import { PhotonImessage } from '../packages/n8n-nodes-imessage/nodes/PhotonImessage/PhotonImessage.node';
+import { PhotonMessaging } from '../packages/n8n-nodes-photon/nodes/PhotonMessaging/PhotonMessaging.node';
+import { ALL_CHANNELS, IMESSAGE, SMS, TELEGRAM } from '../shared/nodes/shared/channels';
 import {
 	buildTriggerProperties,
 	handleWebhook,
-	triggerWebhookMethods,
-} from '../nodes/shared/factory/trigger';
-import { SHARED_LINE } from '../nodes/shared/pickers';
+	makeTriggerWebhookMethods,
+} from '../shared/nodes/shared/factory/trigger';
+import { SHARED_LINE } from '../shared/nodes/shared/pickers';
 import { fakeContext, n8nHttpError, problem } from './photonHarness';
+
+const imessageHooks = makeTriggerWebhookMethods([IMESSAGE]).default;
+const messagingHooks = makeTriggerWebhookMethods(ALL_CHANNELS).default;
 
 const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';
 const SECRET_BYTES = Buffer.from('trigger-test-secret');
@@ -26,7 +29,9 @@ interface DeliveryOptions {
 	headerId?: string;
 	signWith?: Buffer;
 	events?: string[];
+	channel?: string;
 	channels?: string[];
+	lines?: unknown;
 	options?: IDataObject;
 	staticData?: IDataObject;
 	content?: IDataObject;
@@ -79,7 +84,9 @@ function delivery(opts: DeliveryOptions = {}) {
 	status.mockReturnValue({ json });
 	const parameters: Record<string, unknown> = {
 		events: opts.events ?? ['message.received'],
-		channels: opts.channels ?? [],
+		channel: opts.channel,
+		channels: opts.channels,
+		lines: opts.lines,
 		options: opts.options ?? {},
 	};
 	const ctx = {
@@ -181,14 +188,64 @@ describe('handleWebhook', () => {
 		expect(json).toHaveBeenCalledWith({ received: true, skipped: 'channel' });
 	});
 
-	it('applies the Channels filter on the Messaging trigger', async () => {
-		const skipped = delivery({ platform: 'sms', channels: ['imessage'] });
+	it('only runs for the chosen Channel on the Messaging trigger', async () => {
+		const lineHandles = { pho_res_1: '+14155550000' };
+		const staticData = () => ({
+			destination: {
+				id: 'dst_1',
+				signingSecret: SECRET,
+				url: 'https://n8n.example/webhook',
+				projectId: PROJECT,
+				events: ['message.received'],
+			},
+			lineHandles,
+		});
+		const skipped = delivery({
+			platform: 'sms',
+			channel: 'imessage',
+			lines: ['pho_res_1'],
+			staticData: staticData(),
+		});
 		expect((await handleWebhook(skipped.ctx, ALL_CHANNELS)).workflowData).toBeUndefined();
 		expect(skipped.json).toHaveBeenCalledWith({ received: true, skipped: 'channel' });
 
-		const kept = delivery({ platform: 'sms', channels: ['sms'] });
+		const noChannel = delivery({ platform: 'sms', lines: ['pho_res_1'], staticData: staticData() });
+		expect((await handleWebhook(noChannel.ctx, ALL_CHANNELS)).workflowData).toBeUndefined();
+		expect(noChannel.json).toHaveBeenCalledWith({ received: true, skipped: 'channel' });
+
+		const kept = delivery({
+			platform: 'sms',
+			channel: 'sms',
+			lines: ['pho_res_1'],
+			staticData: staticData(),
+		});
 		expect((await handleWebhook(kept.ctx, ALL_CHANNELS)).workflowData).toBeDefined();
 		expect((await handleWebhook(delivery({ platform: 'sms', id: 'evt_2' }).ctx, [SMS])).workflowData).toBeDefined();
+	});
+
+	it("only runs for the chosen Lines on the Messaging trigger, ignoring a channel trigger's option", async () => {
+		const staticData = () => ({
+			destination: {
+				id: 'dst_1',
+				signingSecret: SECRET,
+				url: 'https://n8n.example/webhook',
+				projectId: PROJECT,
+				events: ['message.received'],
+			},
+			lineHandles: { pho_res_1: '+14155550000', pho_res_2: '+14155559999' },
+		});
+		const kept = delivery({ channel: 'imessage', lines: ['pho_res_1'], staticData: staticData() });
+		expect((await handleWebhook(kept.ctx, ALL_CHANNELS)).workflowData).toBeDefined();
+
+		const other = delivery({
+			channel: 'imessage',
+			lines: ['pho_res_2'],
+			// "Only These Lines" belongs to the channel triggers; the Messaging trigger reads Lines.
+			options: { lines: ['pho_res_1'] },
+			staticData: staticData(),
+		});
+		expect((await handleWebhook(other.ctx, ALL_CHANNELS)).workflowData).toBeUndefined();
+		expect(other.json).toHaveBeenCalledWith({ received: true, skipped: 'line' });
 	});
 
 	it('skips messages sent by the project unless told not to', async () => {
@@ -322,7 +379,7 @@ describe('trigger create with Only These Lines', () => {
 			{ resourceId: 'pho_res_1', type: 'cosmos_line', detail: { phoneNumber: '+14155550000' } },
 			new Error('stop after the line lookup'),
 		]);
-		await expect(triggerWebhookMethods.default.create.call(ctx)).rejects.toThrow();
+		await expect(imessageHooks.create.call(ctx)).rejects.toThrow();
 		expect(calls[0].method).toBe('GET');
 		expect(calls[0].url).toContain('/platforms/resources/pho_res_1');
 		expect(staticData.lineHandles).toEqual({ pho_res_1: '+14155550000' });
@@ -332,7 +389,7 @@ describe('trigger create with Only These Lines', () => {
 		const { ctx, calls } = hookContext(parameters(['pho_res_1']), [
 			{ resourceId: 'pho_res_1', type: 'cosmos_line', detail: {} },
 		]);
-		const error = await triggerWebhookMethods.default.create.call(ctx).catch((e: unknown) => e);
+		const error = await imessageHooks.create.call(ctx).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(NodeOperationError);
 		expect((error as Error).message).toBe(
 			'The line "pho_res_1" in Only These Lines has no phone number or username yet.',
@@ -344,11 +401,118 @@ describe('trigger create with Only These Lines', () => {
 		const { ctx, calls } = hookContext(parameters(['pho_res_gone']), [
 			n8nHttpError(404, problem('RESOURCE_NOT_FOUND', 404)),
 		]);
-		const error = await triggerWebhookMethods.default.create.call(ctx).catch((e: unknown) => e);
+		const error = await imessageHooks.create.call(ctx).catch((e: unknown) => e);
 		expect((error as Error).message).toBe(
 			'The line "pho_res_gone" in Only These Lines was not found in this project.',
 		);
 		expect(calls).toHaveLength(1);
+	});
+});
+
+describe('Messaging (Photon) trigger create', () => {
+	const parameters = (lines: unknown) => ({
+		project: PROJECT,
+		events: ['message.received'],
+		channel: 'sms',
+		lines,
+		options: {},
+	});
+
+	it.each([[[]], [''], [undefined]])(
+		'fails activation, without calling the API, when Lines is %j',
+		async (lines) => {
+			const { ctx, calls } = hookContext(parameters(lines), []);
+			const error = await messagingHooks.create.call(ctx).catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(NodeOperationError);
+			expect((error as Error).message).toBe('Choose at least one line in Lines.');
+			expect(calls).toHaveLength(0);
+		},
+	);
+
+	it('resolves Lines, not the Only These Lines option, before creating the destination', async () => {
+		const { ctx, calls, staticData } = hookContext(
+			{ ...parameters(['pho_res_1']), options: { lines: ['pho_res_other'] } },
+			[
+				{ resourceId: 'pho_res_1', type: 'cosmos_line', detail: { phoneNumber: '+14155550000' } },
+				new Error('stop after the line lookup'),
+			],
+		);
+		await expect(messagingHooks.create.call(ctx)).rejects.toThrow();
+		expect(calls[0].url).toContain('/platforms/resources/pho_res_1');
+		expect(staticData.lineHandles).toEqual({ pho_res_1: '+14155550000' });
+	});
+
+	it('names the Lines field when a line is not found', async () => {
+		const { ctx } = hookContext(parameters(['pho_res_gone']), [
+			n8nHttpError(404, problem('RESOURCE_NOT_FOUND', 404)),
+		]);
+		const error = await messagingHooks.create.call(ctx).catch((e: unknown) => e);
+		expect((error as Error).message).toBe(
+			'The line "pho_res_gone" in Lines was not found in this project.',
+		);
+	});
+});
+
+describe('Messaging (Photon) trigger create with lines of another channel', () => {
+	const parameters = (channel: string, lines: string[]) => ({
+		project: PROJECT,
+		events: ['message.received'],
+		channel,
+		lines,
+		options: {},
+	});
+	const line = (abilities: unknown) => ({
+		id: 'pho_res_1',
+		type: 'voip_line',
+		state: 'active',
+		abilities,
+		detail: { phoneNumber: '+14155550000' },
+	});
+
+	it('fails activation, without creating a destination, for a line of another channel', async () => {
+		const { ctx, calls, staticData } = hookContext(parameters('sms', ['pho_res_1']), [
+			line(['imessage']),
+		]);
+		const error = await messagingHooks.create.call(ctx).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(NodeOperationError);
+		expect((error as Error).message).toBe('The line "pho_res_1" in Lines is not on SMS.');
+		expect(calls).toHaveLength(1);
+		expect(staticData.lineHandles).toBeUndefined();
+	});
+
+	it('fails activation, without calling the API, for a channel that matches no known channel', async () => {
+		const { ctx, calls } = hookContext(parameters('SMS', ['pho_res_1']), []);
+		const error = await messagingHooks.create.call(ctx).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(NodeOperationError);
+		expect((error as Error).message).toBe('Unknown Channel "SMS".');
+		expect((error as { description?: string }).description).toMatch(/must be one of: .*\bsms\b/);
+		expect(calls).toHaveLength(0);
+	});
+
+	it('accepts a number with several abilities on any of its channels', async () => {
+		const abilities = ['sms', 'pstn_voice'];
+		const { ctx, staticData } = hookContext(parameters('sms', ['pho_res_1']), [
+			line(abilities),
+			new Error('stop after the line lookup'),
+		]);
+		await expect(messagingHooks.create.call(ctx)).rejects.toThrow('stop after the line lookup');
+		expect(staticData.lineHandles).toEqual({ pho_res_1: '+14155550000' });
+	});
+
+	it('accepts a line that lists no abilities', async () => {
+		const { ctx } = hookContext(parameters('sms', ['pho_res_1']), [
+			line(undefined),
+			new Error('stop after the line lookup'),
+		]);
+		await expect(messagingHooks.create.call(ctx)).rejects.toThrow('stop after the line lookup');
+	});
+
+	it('does not check the channel of "Only These Lines" on a channel trigger', async () => {
+		const { ctx } = hookContext(
+			{ project: PROJECT, events: ['message.received'], options: { lines: ['pho_res_1'] } },
+			[line(['sms']), new Error('stop after the line lookup')],
+		);
+		await expect(imessageHooks.create.call(ctx)).rejects.toThrow('stop after the line lookup');
 	});
 });
 
@@ -360,7 +524,7 @@ describe('trigger create', () => {
 			getNode: () => ({ name: 'Trigger' }),
 			helpers: { httpRequestWithAuthentication: http },
 		} as unknown as IHookFunctions;
-		const error = await triggerWebhookMethods.default.create.call(ctx).catch((e: unknown) => e);
+		const error = await imessageHooks.create.call(ctx).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(NodeOperationError);
 		expect((error as Error).message).toBe('Choose at least one event in Trigger On.');
 		expect(http).not.toHaveBeenCalled();
@@ -441,15 +605,32 @@ describe('Messaging (Photon) trigger properties', () => {
 	const notice = properties.find((property) => property.name === 'telegramNotice');
 
 	it.each([
-		[[], true],
-		[['telegram'], true],
-		[['imessage', 'telegram'], true],
-		[['imessage'], false],
-		[['imessage', 'sms'], false],
-	])('shows the Telegram group notice for Channels %j: %s', (channels, shown) => {
+		['telegram', true],
+		['imessage', false],
+		['sms', false],
+	])('shows the Telegram group notice for Channel %j: %s', (channel, shown) => {
 		expect(notice?.type).toBe('notice');
 		expect(notice?.displayName).toMatch(/isGroup/);
-		expect(NodeHelpers.displayParameter({ channels }, notice!, null, null)).toBe(shown);
+		expect(NodeHelpers.displayParameter({ channel }, notice!, null, null)).toBe(shown);
+	});
+
+	it('requires a Channel and its Lines, right after the project', () => {
+		const names = properties.map((property) => property.name);
+		expect(names.slice(0, 3)).toEqual(['project', 'channel', 'lines']);
+		const channel = properties.find((property) => property.name === 'channel');
+		expect(channel).toMatchObject({ type: 'options', required: true });
+		expect(channel?.options?.map((option) => (option as { value: string }).value)).toEqual(
+			ALL_CHANNELS.map((each) => each.platform),
+		);
+		const lines = properties.find((property) => property.name === 'lines');
+		expect(lines).toMatchObject({
+			type: 'multiOptions',
+			required: true,
+			typeOptions: { loadOptionsMethod: 'getLines', loadOptionsDependsOn: ['project', 'channel'] },
+		});
+		expect(names).not.toContain('channels');
+		const options = properties.find((property) => property.name === 'options');
+		expect(options?.options?.map((option) => option.name)).not.toContain('lines');
 	});
 
 	it('shows the Telegram notice on the Telegram trigger only through its own notice', () => {

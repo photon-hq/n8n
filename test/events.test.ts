@@ -1,6 +1,6 @@
 import type { IDataObject } from 'n8n-workflow';
 import { describe, expect, it } from 'vitest';
-import type { PhotonEvent } from '../nodes/shared/types';
+import type { PhotonEvent } from '../shared/nodes/shared/types';
 import {
 	contentText,
 	EVENT_TYPES,
@@ -11,7 +11,7 @@ import {
 	markSeen,
 	SEEN_WEBHOOK_IDS_MAX,
 	SEEN_WEBHOOK_RETENTION_MS,
-} from '../nodes/shared/webhook/events';
+} from '../shared/nodes/shared/webhook/events';
 
 // Fixtures follow the @photon-hq/contracts 2026-07-01 event vectors and the staging OpenAPI
 // schemas (<Platform>MessageReceivedEvent, Received<Platform>Message, UserSnapshot, SpaceSnapshot).

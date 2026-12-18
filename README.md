@@ -1,98 +1,74 @@
 # Photon for n8n
 
-`n8n-nodes-photon` connects [n8n](https://n8n.io) to [Photon](https://photon.codes), so your workflows and AI agents can send and receive **iMessage**, **WhatsApp Business**, **SMS** and **Telegram** messages.
+Community nodes that connect [n8n](https://n8n.io) to [Photon](https://photon.codes), so workflows and AI agents can send and receive **iMessage**, **WhatsApp Business**, **SMS** and **Telegram** messages.
 
-Add the **iMessage Trigger**, connect an **AI Agent**, and reply in the same conversation. Every Photon project comes with a shared iMessage line, so you can answer your first text in about five minutes.
+n8n allows one node and one trigger per community package, so each node has its own package. Each package has its own credential, so you can install them together. You sign in to Photon once per package.
 
-- **One account for every channel.** Sign in to Photon once. There's no Meta app, bot token or phone provider to set up in n8n.
-- **Triggers that set themselves up.** Activating a workflow registers its webhook with Photon. Every event is signature-checked, and duplicates are dropped.
-- **Safe retries.** **Retry on Fail** never sends a message twice.
-- **Built for AI agents.** Every action node also works as an **AI Agent** tool.
+| Package                                                        | Nodes                                                                             | Credential                       | Guide                                                                           |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| [`@photon-ai/n8n-nodes-imessage`](packages/n8n-nodes-imessage) | **iMessage**, **iMessage Trigger**                                                | **Photon (iMessage) OAuth2 API** | [iMessage](https://photon.codes/docs/beta/integrations/n8n/imessage)            |
+| [`@photon-ai/n8n-nodes-whatsapp`](packages/n8n-nodes-whatsapp) | **WhatsApp Business**, **WhatsApp Business Trigger**                              | **Photon (WhatsApp) OAuth2 API** | [WhatsApp Business](https://photon.codes/docs/beta/integrations/n8n/whatsapp)   |
+| [`@photon-ai/n8n-nodes-sms`](packages/n8n-nodes-sms)           | **SMS**, **SMS Trigger**                                                          | **Photon (SMS) OAuth2 API**      | [SMS](https://photon.codes/docs/beta/integrations/n8n/sms)                      |
+| [`@photon-ai/n8n-nodes-telegram`](packages/n8n-nodes-telegram) | **Telegram (Photon)**, **Telegram (Photon) Trigger**                              | **Photon (Telegram) OAuth2 API** | [Telegram](https://photon.codes/docs/beta/integrations/n8n/telegram)            |
+| [`@photon-ai/n8n-nodes-photon`](packages/n8n-nodes-photon)     | **Messaging (Photon)**, **Messaging (Photon) Trigger**: every channel in one node | **Photon OAuth2 API**            | [Messaging (Photon)](https://photon.codes/docs/beta/integrations/n8n/messaging) |
 
-The nodes use the Photon v2 API (Photon's Beta 2.0 platform), so they need a v2 project.
+The nodes use the Photon v2 API, so they need a Photon v2 project. Moving workflows from the Photon v1 nodes (`n8n-nodes-imessage` 0.3.x or `n8n-nodes-spectrum`)? See [Migrate from v1](https://photon.codes/docs/beta/integrations/n8n/migrate-from-v1).
 
-## Nodes
+## Earlier package names
 
-| Node | What it does |
-| --- | --- |
-| [**iMessage**](https://photon.codes/docs/beta/integrations/n8n/imessage) and **iMessage Trigger** | Send iMessages and reply in conversations, get and list messages, find contacts and conversations, and manage the contacts on your shared line. The trigger starts a workflow when an iMessage arrives, is delivered or fails. |
-| [**WhatsApp Business**](https://photon.codes/docs/beta/integrations/n8n/whatsapp) and trigger | Reply on WhatsApp Business within Meta's 24-hour window, without creating a Meta app. |
-| [**SMS**](https://photon.codes/docs/beta/integrations/n8n/sms) and trigger | Send texts and MMS from US numbers, for example as a fallback when iMessage can't be delivered. |
-| [**Telegram (Photon)**](https://photon.codes/docs/beta/integrations/n8n/telegram) and trigger | Reply, edit, delete and show typing as your Telegram bot. |
-| [**Messaging (Photon)**](https://photon.codes/docs/beta/integrations/n8n/messaging) and trigger | Every channel in one node, so one workflow or AI agent can answer on all of them. |
+Before 1.0.0 these packages were published without the `@photon-ai` scope: `n8n-nodes-photon` (0.1.x, with every node in one package, and 2.0.0) and `n8n-nodes-photon-imessage`, `n8n-nodes-photon-whatsapp`, `n8n-nodes-photon-sms` and `n8n-nodes-photon-telegram` (2.0.0). They are no longer updated. Each scoped package declares the same credential type as the unscoped package it replaces, so saved credentials keep working, but n8n won't install the two side by side. To move, see [Coming from an earlier package](packages/n8n-nodes-photon#coming-from-an-earlier-package).
 
-## Requirements
+## Repository layout
 
-- n8n 1.123 or later, on n8n Cloud or self-hosted.
-- A **Photon v2 project**, created in the [Photon v2 dashboard](https://app.beta.photon.codes). Projects on Photon v1 (Stable) don't work with these nodes. If your workflows use `n8n-nodes-imessage` or `n8n-nodes-spectrum`, see [Migrate from v1](https://photon.codes/docs/beta/integrations/n8n/migrate-from-v1).
-- **Self-hosted n8n only:** a public `https` address for the triggers. Set `WEBHOOK_URL` to it. For local testing, use a tunnel such as `ngrok http 5678`.
+```
+shared/          code every package uses: node factories, API client, webhooks, the OAuth2 credential definition
+packages/<name>/ one published package: package.json, README, and its node and trigger
+test/            tests for every package (vitest)
+docs/            the guides published on photon.codes
+scripts/         sync-shared, scan, English check, shrinkwrap
+```
 
-## Install
-
-**n8n Cloud:** once n8n has verified the package, open the nodes panel, search for **iMessage** (or **WhatsApp**, **SMS**, **Telegram**) and click **Install**.
-
-**Self-hosted n8n:**
-
-1. Go to **Settings** > **Community Nodes**.
-2. Click **Install a community node**.
-3. Enter `n8n-nodes-photon` and click **Install**.
-
-Without the UI, run `npm install n8n-nodes-photon` in your n8n custom nodes folder (usually `~/.n8n/nodes`), then restart n8n.
-
-To use the nodes as AI Agent tools on self-hosted n8n, set `N8N_COMMUNITY_PACKAGES_ALLOW_TOOL_USAGE=true`.
-
-## Connect your Photon account
-
-All nodes share one **Photon OAuth2 API** credential.
-
-1. In n8n, create a **Photon OAuth2 API** credential.
-2. Click **Connect** and sign in to Photon. There's no client ID or secret to enter.
-3. On the consent page, pick your organization, choose **All projects**, and approve.
-
-Each node then has a **Project** field to pick the Photon project.
-
-## Quick start: reply to an iMessage
-
-1. Add an **iMessage Trigger**, then pick the credential and your project.
-2. Add your own number as a contact: add an **iMessage** node with **Contact** > **Add** and run it once. The output's `lineNumber` is the number to text.
-3. On the trigger, click **Listen for test event**, then text `lineNumber` from your phone.
-4. After the trigger, add an **iMessage** node: **Message** > **Send**, **Send To**: **This Conversation**, and type a **Message**.
-5. Run it. The reply arrives on your phone. Activate the workflow to answer every text.
-
-Shared lines can only reply to contacts who texted first, and only in direct chats. To start conversations or message groups, get a dedicated line. For the full walkthrough, including an AI Agent version, see the [iMessage guide](https://photon.codes/docs/beta/integrations/n8n/imessage).
-
-## AI Agent tools
-
-The model learns what a tool does from its **Tool Description**. **Set Automatically** (the default) only gives the operation and node name, for example "Reply in a Telegram conversation in Telegram (Photon)". For a tool that sends, choose **Set Manually** and describe what the channel allows. Starting points:
-
-| Tool | Suggested description |
-| --- | --- |
-| **iMessage Tool**, Send | `Sends an iMessage. To answer someone, reply in their conversation using its conversationId. To start a conversation, use a phone number in international format, such as +14155550123, or an email address. A shared line can only reply to people who texted it first, and can't message groups.` |
-| **WhatsApp Business Tool**, Send | `Sends a WhatsApp text message. To answer someone, reply in their conversation using its conversationId. WhatsApp only allows messages within 24 hours of the contact's last message, so don't message people who haven't written in the last 24 hours.` |
-| **SMS Tool**, Send | `Sends an SMS. To answer someone, reply in their conversation using its conversationId. To start a conversation, use a US phone number in international format, such as +14155550123.` |
-| **Telegram (Photon) Tool**, Send | `Replies in a Telegram chat. The bot can only reply in private chats that people started with it, using the chat's conversationId. It can't start conversations or message groups.` |
-| **Telegram (Photon) Tool**, Delete | `Deletes a message the bot sent, by its messageId. Telegram can't delete messages older than 48 hours.` |
-| **Messaging (Photon) Tool**, Send | `Sends a message. To answer someone, reply in their conversation using its conversationId: the reply goes out on that conversation's channel. To start a conversation, set channel to imessage, whatsapp_business or sms and use a phone number in international format, such as +14155550123. Telegram can only reply. WhatsApp only allows messages within 24 hours of the contact's last message. An iMessage shared line can only reply to people who texted it first.` |
-
-## Documentation
-
-- [Overview](https://photon.codes/docs/beta/integrations/n8n)
-- Channels: [iMessage](https://photon.codes/docs/beta/integrations/n8n/imessage), [WhatsApp Business](https://photon.codes/docs/beta/integrations/n8n/whatsapp), [SMS](https://photon.codes/docs/beta/integrations/n8n/sms), [Telegram](https://photon.codes/docs/beta/integrations/n8n/telegram)
-- [Messaging (Photon)](https://photon.codes/docs/beta/integrations/n8n/messaging): every channel in one workflow
-- [Migrate from n8n-nodes-imessage or n8n-nodes-spectrum](https://photon.codes/docs/beta/integrations/n8n/migrate-from-v1)
-
-## Support
-
-- Bugs and feature requests: [GitHub issues](https://github.com/photon-hq/n8n/issues)
-- Photon account, lines and billing: [support@photon.codes](mailto:support@photon.codes)
+Each folder under `packages/` publishes as `@photon-ai/<folder>`. Verified n8n packages can't have runtime dependencies, so `shared/` is not a package. `scripts/sync-shared.mjs` copies `shared/nodes/shared` into each package before it builds, lints or typechecks; the node files import `../shared/...` from that copy. The copies are gitignored: always edit `shared/`. Credentials are committed per package in `packages/*/credentials`; only the OAuth2 definition is shared (`shared/nodes/shared/oauth2Credential.ts`).
 
 ## Development
 
 ```bash
-npm install
-npm run dev      # n8n with this package loaded, rebuilt on change
-npm run verify   # lint, typecheck, tests, community-package scan, English check (what CI runs)
+npm install                                  # on Arch with a newer GCC: CXXFLAGS="-include cstdint" npm install
+npm run verify                               # lint, typecheck, tests, community-package scan, English check (what CI runs)
+npm run dev -w packages/n8n-nodes-imessage   # n8n with one package loaded, rebuilt on change
 ```
+
+Tests load `shared/` directly, so they don't need a sync first.
+
+## Release
+
+All packages share one version (also in `shared/package.json`), and one tag publishes every package in the `release.yml` matrix:
+
+1. Bump the version in every `packages/*/package.json` and in `shared/package.json`. `npm version patch --no-git-tag-version` at the private root only bumps the root `package.json`. Instead run `npm version <x.y.z> -ws --no-git-tag-version`, edit `shared/package.json` by hand, then run `npm install` to refresh the lockfile. Merge the bump.
+2. From main: `git tag -a v1.2.3 -m v1.2.3 && git push origin v1.2.3`.
+
+CI (`.github/workflows/release.yml`) checks the versions, runs `npm run verify`, and publishes each package with npm trusted publishing and provenance. Each package on npmjs.com must trust this repository's `release.yml`.
+
+### First publish of a new package
+
+A trusted publisher can only be set up once the package exists on npm, and a version number can never be reused. So for each new package (at 1.0.0: all five `@photon-ai/...` packages):
+
+1. Publish a throwaway prerelease by hand, from an npm account that can publish to the `@photon-ai` org. It needs no build, because the throwaway can ship without code. Use `npm pkg set`, not `npm version`: inside a workspace, `npm version` rewrites the root `package-lock.json`.
+
+   ```
+   cd packages/<pkg>
+   npm pkg set version=0.0.1-stage
+   RELEASE_MODE=true npm publish --tag stage --provenance=false --access public
+   git checkout -- package.json
+   rm -f npm-shrinkwrap.json
+   ```
+
+   `RELEASE_MODE` is needed because `prepublishOnly` runs `n8n-node prerelease`, which exits with an error without it. `--provenance=false` is needed because `publishConfig.provenance` is `true`, and a local publish can't make provenance. `--tag stage` is required for a prerelease. npm refuses `0.0.0-stage` for a new package, so use `0.0.1-stage`. On a new package, `latest` may still point at 0.0.1-stage until CI publishes the first release. Check with `npm view <pkg> dist-tags`. Never publish a release version by hand: a hand-published version has no provenance, and CI could then never publish it.
+
+   A new package can take several minutes to show up on the registry (`npm view` answers 404 until then). Publishing the same version again in that time fails with `403 ... You cannot publish using the version`, because the version is already taken. `npm access list packages <your-npm-user>` lists the package as soon as it exists.
+
+2. On npmjs.com, add the trusted publisher: repository `photon-hq/n8n`, workflow `release.yml`. Enable "allow npm publish". Per the npm docs, configurations created after Sep 3, 2026 allow only `npm stage publish` by default, and `release.yml` runs `npm publish`.
+3. Push the release tag within 2 days. A new trusted-publisher config expires if no publish succeeds within 2 days.
 
 ## License
 

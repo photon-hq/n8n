@@ -1,6 +1,6 @@
 # Send and receive iMessages in n8n
 
-The **iMessage** and **iMessage Trigger** nodes let an n8n workflow answer iMessages and send them. They come in the `n8n-nodes-photon` package and run on Photon.
+The **iMessage** and **iMessage Trigger** nodes let an n8n workflow answer iMessages and send them. They come in the `@photon-ai/n8n-nodes-imessage` package and run on Photon.
 
 You can send your first reply in about 5 minutes.
 
@@ -50,20 +50,20 @@ This builds a workflow that answers every iMessage your line receives.
 On n8n Cloud:
 
 1. Open the nodes panel and search for **iMessage**.
-2. Pick **iMessage** from `n8n-nodes-photon` and click **Install**.
+2. Pick **iMessage** from `@photon-ai/n8n-nodes-imessage` and click **Install**.
 
-TODO(confirm): n8n Cloud only lists verified community nodes. This works once n8n has verified `n8n-nodes-photon`.
+TODO(confirm): n8n Cloud only lists verified community nodes. This works once n8n has verified `@photon-ai/n8n-nodes-imessage`. Until then, the nodes panel only offers other iMessage nodes, such as the Photon v1 nodes in `n8n-nodes-imessage`.
 
 On self-hosted n8n:
 
 1. Go to **Settings** > **Community Nodes**.
 2. Click **Install a community node**.
-3. Enter `n8n-nodes-photon`, accept the risk notice and click **Install**.
+3. Enter `@photon-ai/n8n-nodes-imessage`, accept the risk notice and click **Install**.
 
 ### 2. Add iMessage Trigger and create the credential
 
 1. Create a workflow. Add the **iMessage Trigger** node.
-2. In **Credential to connect with**, choose **Create new credential**.
+2. In **Credential to connect with**, choose **Create new credential**: **Photon (iMessage) OAuth2 API**.
 3. Click **Connect** and sign in to Photon. On the consent page, pick your organization and projects, and approve.
 4. Close the credential. Back on the trigger, pick your project in **Project Name or ID**.
 5. Leave **Trigger On** set to **New Message**.
@@ -445,7 +445,7 @@ The node also checks some things before it calls Photon:
 | --- | --- |
 | Choose a line to send from in "From". | **Send To** = **Contact** or **Group** needs **From**. |
 | "..." is not a valid phone number. | Use the international format, for example `+14155550123`. |
-| This conversation is on WhatsApp. Use the WhatsApp node or Messaging (Photon) to reply. | The conversation came from another channel's trigger. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
+| This conversation is on WhatsApp Business. Use the WhatsApp Business node or Messaging (Photon) to reply. | The conversation came from another channel's trigger. Use that channel's node, or [Messaging (Photon)](messaging-photon.md). |
 | This conversation has no line from your project, so it can't be replied to. | Check the **Conversation ID**. |
 | This conversation is with your line +1..., not the line in "From". | Leave **From** on **Line in the Conversation (Automatic)** to reply from the conversation's line, or pick that line. |
 | The voice note in "data" is audio/mpeg. iMessage voice notes must be M4A or CAF audio... | Convert the audio to M4A, or send it as **Image or File**. |

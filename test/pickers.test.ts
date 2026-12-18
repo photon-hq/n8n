@@ -4,10 +4,13 @@ import {
 	getProjects,
 	lineLabel,
 	listLines,
+	makeGetChannelLines,
 	makeGetLines,
 	resourceHandle,
-} from '../nodes/shared/pickers';
-import type { PhotonResource } from '../nodes/shared/types';
+	SHARED_LINE,
+} from '../shared/nodes/shared/pickers';
+import { IMESSAGE, SMS, WHATSAPP } from '../shared/nodes/shared/channels';
+import type { PhotonResource } from '../shared/nodes/shared/types';
 import { fakeContext } from './photonHarness';
 
 function resource(
@@ -21,7 +24,7 @@ function resource(
 		type,
 		state: 'active',
 		abilities,
-		detail,
+		detail: detail as PhotonResource['detail'],
 		createdAt: '2026-01-01T00:00:00.000Z',
 		updatedAt: '2026-01-01T00:00:00.000Z',
 	};
@@ -165,13 +168,72 @@ describe('listLines / makeGetLines', () => {
 		});
 		const getLines = makeGetLines('sms', {
 			message: "This project doesn't have an SMS number yet.",
-			url: 'https://app.photon.codes/sms',
+			url: 'https://app.beta.photon.codes/sms',
 		});
 		const error = await getLines.call(ctx).catch((e: unknown) => e);
 		expect(error).toBeInstanceOf(NodeOperationError);
 		expect((error as NodeOperationError).message).toBe(
 			"This project doesn't have an SMS number yet.",
 		);
-		expect((error as NodeOperationError).description).toContain('https://app.photon.codes/sms');
+		expect((error as NodeOperationError).description).toContain('https://app.beta.photon.codes/sms');
+	});
+});
+
+describe('makeGetChannelLines', () => {
+	const project = 'pho_prj_1';
+	const current = (channel: string | undefined) => ({ currentParameters: { project, channel } });
+
+	it('asks to choose a channel first when the channel is unknown', async () => {
+		for (const channel of [undefined, '', 'carrier-pigeon']) {
+			const { ctx, http } = fakeContext([], current(channel));
+			const error = await makeGetChannelLines().call(ctx).catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(NodeOperationError);
+			expect((error as Error).message).toBe('Choose a channel first.');
+			expect(http).not.toHaveBeenCalled();
+		}
+	});
+
+	it('offers only the automatic conversation line, without a request, for an unknown channel', async () => {
+		const { ctx, http } = fakeContext([], current(undefined));
+		const options = await makeGetChannelLines({ conversationLine: true }).call(ctx);
+		expect(options).toEqual([expect.objectContaining({ value: '' })]);
+		expect(options[0].name).toBe('Line in the Conversation (Automatic)');
+		expect(http).not.toHaveBeenCalled();
+	});
+
+	it('offers the shared line only on channels with shared lines', async () => {
+		const imessage = fakeContext([{ resources: [] }], current(IMESSAGE.platform));
+		const options = await makeGetChannelLines({ sharedLine: true }).call(imessage.ctx);
+		expect(options.map((option) => option.value)).toEqual([SHARED_LINE]);
+		// SMS and WhatsApp Business have no shared lines: nothing to offer, so the empty state shows.
+		for (const channel of [SMS, WHATSAPP]) {
+			const { ctx } = fakeContext([{ resources: [] }], current(channel.platform));
+			await expect(makeGetChannelLines({ sharedLine: true }).call(ctx), channel.platform).rejects.toThrow(
+				channel.emptyState.message,
+			);
+		}
+		const withLine = fakeContext([{ resources: [smsNumber] }], current(SMS.platform));
+		const smsOptions = await makeGetChannelLines({ sharedLine: true }).call(withLine.ctx);
+		expect(smsOptions.map((option) => option.value)).toEqual(['res_voip_line']);
+	});
+
+	it('lists the conversation line, then the shared line, then the lines', async () => {
+		const { ctx } = fakeContext([{ resources: [imessageLine] }], current(IMESSAGE.platform));
+		const options = await makeGetChannelLines({ conversationLine: true, sharedLine: true }).call(ctx);
+		expect(options.map((option) => option.value)).toEqual(['', SHARED_LINE, 'res_cosmos_line']);
+	});
+
+	it('omits the shared line for the trigger variant, which lists the project lines only', async () => {
+		const { ctx } = fakeContext([{ resources: [imessageLine] }], current(IMESSAGE.platform));
+		const options = await makeGetChannelLines().call(ctx);
+		expect(options.map((option) => option.value)).toEqual(['res_cosmos_line']);
+	});
+
+	it('errors for the trigger on an iMessage project that has only the shared line', async () => {
+		const { ctx } = fakeContext([{ resources: [] }], current(IMESSAGE.platform));
+		const error = await makeGetChannelLines().call(ctx).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(NodeOperationError);
+		expect((error as Error).message).toBe(IMESSAGE.emptyState.message);
+		expect((error as NodeOperationError).description).toContain(IMESSAGE.emptyState.url);
 	});
 });

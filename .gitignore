@@ -3,3 +3,5 @@ dist/
 *.tsbuildinfo
 npm-shrinkwrap.json
 .claude/
+# Copied from shared/ by scripts/sync-shared.mjs: edit shared/, not these.
+packages/*/nodes/shared/

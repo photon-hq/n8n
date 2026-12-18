@@ -1,17 +1,8 @@
 {
-  "name": "n8n-nodes-photon",
-  "version": "0.1.3",
-  "description": "Send and receive iMessage, WhatsApp, SMS and Telegram messages in n8n through Photon",
+  "name": "photon-n8n",
+  "private": true,
+  "description": "Photon community nodes for n8n: one package per node",
   "license": "MIT",
-  "keywords": [
-    "n8n-community-node-package",
-    "imessage",
-    "whatsapp",
-    "sms",
-    "telegram",
-    "phone",
-    "photon"
-  ],
   "author": {
     "name": "Photon",
     "email": "support@photon.codes",
@@ -21,45 +12,23 @@
     "type": "git",
     "url": "git+https://github.com/photon-hq/n8n.git"
   },
-  "homepage": "https://github.com/photon-hq/n8n#readme",
   "engines": {
     "node": ">=20.15.0"
   },
-  "scripts": {
-    "build": "n8n-node build",
-    "dev": "n8n-node dev",
-    "lint": "n8n-node lint",
-    "lint:fix": "n8n-node lint --fix",
-    "test": "vitest run --maxWorkers=1",
-    "typecheck": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
-    "scan": "n8n-node build && node scripts/scan-local.mjs",
-    "verify:english": "node scripts/verify-english.mjs",
-    "verify": "npm run lint && npm run typecheck && npm test && npm run scan && npm run verify:english",
-    "release": "n8n-node release",
-    "prepublishOnly": "node scripts/generate-shrinkwrap.mjs && n8n-node prerelease"
-  },
-  "files": [
-    "dist",
-    "npm-shrinkwrap.json"
+  "workspaces": [
+    "packages/*"
   ],
-  "n8n": {
-    "n8nNodesApiVersion": 1,
-    "strict": true,
-    "credentials": [
-      "dist/credentials/PhotonOAuth2Api.credentials.js"
-    ],
-    "nodes": [
-      "dist/nodes/PhotonImessage/PhotonImessage.node.js",
-      "dist/nodes/PhotonImessage/PhotonImessageTrigger.node.js",
-      "dist/nodes/PhotonWhatsapp/PhotonWhatsapp.node.js",
-      "dist/nodes/PhotonWhatsapp/PhotonWhatsappTrigger.node.js",
-      "dist/nodes/PhotonTelegram/PhotonTelegram.node.js",
-      "dist/nodes/PhotonTelegram/PhotonTelegramTrigger.node.js",
-      "dist/nodes/PhotonMessaging/PhotonMessaging.node.js",
-      "dist/nodes/PhotonMessaging/PhotonMessagingTrigger.node.js",
-      "dist/nodes/PhotonSms/PhotonSms.node.js",
-      "dist/nodes/PhotonSms/PhotonSmsTrigger.node.js"
-    ]
+  "scripts": {
+    "sync": "node scripts/sync-shared.mjs",
+    "build": "npm run build -ws",
+    "lint": "npm run lint -ws",
+    "lint:fix": "npm run lint:fix -ws",
+    "pretypecheck": "npm run sync",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck -ws",
+    "test": "vitest run --maxWorkers=1",
+    "scan": "npm run scan -ws",
+    "verify:english": "npm run verify:english -ws",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run scan && npm run verify:english"
   },
   "devDependencies": {
     "@n8n/node-cli": "*",
@@ -71,9 +40,5 @@
   },
   "peerDependencies": {
     "n8n-workflow": "*"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
   }
 }

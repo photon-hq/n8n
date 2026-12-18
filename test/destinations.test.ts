@@ -3,13 +3,13 @@ import type { IDataObject, IHookFunctions, INode } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../nodes/shared/transport', () => ({
+vi.mock('../shared/nodes/shared/transport', () => ({
 	photonRequest: vi.fn(),
 	photonPaginate: vi.fn(),
 }));
 
-import { photonPaginate, photonRequest } from '../nodes/shared/transport';
-import type { PhotonRequestOptions, StoredDestination } from '../nodes/shared/types';
+import { photonPaginate, photonRequest } from '../shared/nodes/shared/transport';
+import type { PhotonRequestOptions, StoredDestination } from '../shared/nodes/shared/types';
 import {
 	DESTINATION_NAME_MAX_LENGTH,
 	createDestination,
@@ -19,7 +19,7 @@ import {
 	isDevHost,
 	instanceTag,
 	isStaleOwnDestination,
-} from '../nodes/shared/webhook/destinations';
+} from '../shared/nodes/shared/webhook/destinations';
 
 const request = vi.mocked(photonRequest);
 const paginate = vi.mocked(photonPaginate);
