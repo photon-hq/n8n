@@ -4,7 +4,7 @@ import { PhotonImessageOAuth2Api } from '../packages/n8n-nodes-imessage/credenti
 import { PhotonSmsOAuth2Api } from '../packages/n8n-nodes-sms/credentials/PhotonSmsOAuth2Api.credentials';
 import { PhotonTelegramOAuth2Api } from '../packages/n8n-nodes-telegram/credentials/PhotonTelegramOAuth2Api.credentials';
 import { PhotonWhatsappOAuth2Api } from '../packages/n8n-nodes-whatsapp/credentials/PhotonWhatsappOAuth2Api.credentials';
-import { DEFAULT_API_BASE_URL } from '../shared/nodes/shared/constants';
+import { API_VERSION, DEFAULT_API_BASE_URL } from '../shared/nodes/shared/constants';
 import { HTTPS_URL, LOCAL_HTTP_URL } from '../shared/nodes/shared/oauth2Credential';
 
 const credential = new PhotonOAuth2Api();
@@ -33,6 +33,10 @@ describe('per-package Photon credentials', () => {
 });
 
 describe('PhotonOAuth2Api credential', () => {
+	it('sends the same Photon-Version as the nodes from the connection test', () => {
+		expect(credential.test.request.headers).toEqual({ 'Photon-Version': API_VERSION });
+	});
+
 	it('always uses dynamic client registration, through the hidden field', () => {
 		const useDcr = property('useDynamicClientRegistration');
 		expect(useDcr?.type).toBe('hidden');

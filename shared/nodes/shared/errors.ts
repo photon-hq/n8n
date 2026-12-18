@@ -116,6 +116,14 @@ export const PROBLEM_MESSAGES: Record<string, FriendlyError> = {
 		message: 'Photon rejected some of the values sent.',
 		description: 'Check the fields listed below and try again.',
 	},
+	INVALID_API_VERSION: {
+		message: "Photon doesn't accept the API version this node sends.",
+		description: 'Update this Photon community node package to its latest version.',
+	},
+	RETIRED_API_VERSION: {
+		message: 'Photon has retired the API version this node sends.',
+		description: 'Update this Photon community node package to its latest version.',
+	},
 	RATE_LIMITED: {
 		message: 'Photon is receiving too many requests from this account.',
 		description: 'Wait a moment and try again, or slow the workflow down.',
@@ -392,6 +400,10 @@ export function toNodeApiError(
 		else if (!problem && typeof body?.error_description === 'string') {
 			parts.push(body.error_description);
 		}
+	}
+	const supported = problem?.supportedVersions;
+	if (Array.isArray(supported) && supported.length > 0) {
+		parts.push(`Supported API versions: ${supported.map(String).join(', ')}`);
 	}
 	if (code === 'VALIDATION_FAILED' && problem) {
 		const issues = validationIssues(problem);

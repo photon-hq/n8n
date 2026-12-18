@@ -1,6 +1,12 @@
 import { NodeOperationError, sleep } from 'n8n-workflow';
 import type { IDataObject, IHttpRequestOptions } from 'n8n-workflow';
-import { CREDENTIAL_NAME, DEFAULT_API_BASE_URL, USER_AGENT } from './constants';
+import {
+	API_VERSION,
+	API_VERSION_HEADER,
+	CREDENTIAL_NAME,
+	DEFAULT_API_BASE_URL,
+	USER_AGENT,
+} from './constants';
 import { parseIfJson, readHttpFailure, toNodeApiError } from './errors';
 import type { HttpFailure } from './errors';
 import type { PhotonContext, PhotonRequestOptions } from './types';
@@ -77,7 +83,7 @@ export function retryDelaySeconds(failure: HttpFailure, attempt: number): number
  * Makes an authenticated request to the Photon API with the package's Photon credential.
  * - Base URL from the credential's Custom API URL when "Use Custom API URL" is on, else Photon's
  *   API (see `apiBaseUrl`).
- * - Sets `User-Agent: USER_AGENT` and `Idempotency-Key` when given.
+ * - Sets `User-Agent: USER_AGENT`, `Photon-Version: API_VERSION` and `Idempotency-Key` when given.
  * - Retries 429 (and 503 with Retry-After) using `Retry-After`, with `sleep` from n8n-workflow.
  * - Maps problem+json errors through `toNodeApiError` (errors.ts).
  */
@@ -90,6 +96,8 @@ export async function photonRequest<T = unknown>(
 		Accept: 'application/json',
 		...(options.headers ?? {}),
 		'User-Agent': USER_AGENT,
+		// Set after the caller's headers so every request pins the same date.
+		[API_VERSION_HEADER]: API_VERSION,
 	};
 	if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
 

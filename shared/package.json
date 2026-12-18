@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-photon-shared",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Not a package: lets shared/nodes/shared/constants.ts resolve ../../package.json when tests and the root typecheck load shared/ directly. Each published package's own package.json takes its place there after scripts/sync-shared.mjs copies shared/ in. Keep the version in step with packages/*."
 }

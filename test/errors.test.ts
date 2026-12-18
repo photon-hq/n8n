@@ -69,6 +69,29 @@ const CASES: Array<[code: string, status: number, message: RegExp, description: 
 	['ATTACHMENT_CONFLICT', 409, /conflicts with an earlier upload/, /Idempotency Key/],
 ];
 
+describe('toNodeApiError: API version problems', () => {
+	it.each([
+		['INVALID_API_VERSION', 400, /doesn't accept the API version/],
+		['RETIRED_API_VERSION', 410, /retired the API version/],
+	] as const)('shows %s with its detail and the supported dates', (code, status, message) => {
+		const error = toNodeApiError(
+			node,
+			n8nHttpError(
+				status,
+				problem(code, status, {
+					detail: 'The Photon-Version header is required.',
+					supportedVersions: ['2026-07-01', '2027-01-01'],
+				}),
+			),
+		);
+		expect(error.message).toMatch(message);
+		expect(error.description).toContain('Update this Photon community node package');
+		expect(error.description).toContain('The Photon-Version header is required.');
+		expect(error.description).toContain('Supported API versions: 2026-07-01, 2027-01-01');
+		expect(error.httpCode).toBe(String(status));
+	});
+});
+
 describe('toNodeApiError', () => {
 	it.each(CASES)('maps %s', (code, status, message, description) => {
 		expect(PROBLEM_MESSAGES[code]).toBeDefined();

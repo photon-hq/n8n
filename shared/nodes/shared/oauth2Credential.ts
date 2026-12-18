@@ -1,7 +1,10 @@
 import type { ICredentialTestRequest, INodeProperties } from 'n8n-workflow';
 
-// API_URL must equal DEFAULT_API_BASE_URL in constants.ts (test/credential.test.ts checks it).
+// API_URL must equal DEFAULT_API_BASE_URL and API_VERSION must equal API_VERSION in constants.ts
+// (test/credential.test.ts checks both).
 const API_URL = 'https://api.photon.codes';
+/** Sent as Photon-Version by the connection test, which doesn't go through transport.ts. */
+const API_VERSION = '2026-07-01';
 const AUTH_URL = 'https://oauth.photon.codes/oauth2/auth';
 const TOKEN_URL = 'https://oauth.photon.codes/oauth2/token';
 const SCOPES =
@@ -141,5 +144,6 @@ export const photonOAuth2Test: ICredentialTestRequest = {
 	request: {
 		baseURL: apiUrlExpression('$credentials'),
 		url: '/v1/organizations/current',
+		headers: { 'Photon-Version': API_VERSION },
 	},
 };

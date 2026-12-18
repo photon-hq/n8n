@@ -1,6 +1,6 @@
 import { NodeApiError, sleep } from 'n8n-workflow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { USER_AGENT } from '../shared/nodes/shared/constants';
+import { API_VERSION, USER_AGENT } from '../shared/nodes/shared/constants';
 import { apiBaseUrl, parseRetryAfter, photonPaginate, photonRequest } from '../shared/nodes/shared/transport';
 import { fakeContext, n8nHttpError, problem } from './photonHarness';
 
@@ -36,9 +36,20 @@ describe('photonRequest', () => {
 			headers: {
 				Accept: 'application/json',
 				'User-Agent': USER_AGENT,
+				'Photon-Version': API_VERSION,
 				'Idempotency-Key': 'n8n_abc',
 			},
 		});
+	});
+
+	it('always pins Photon-Version, even over a caller header', async () => {
+		const { ctx, calls } = fakeContext([{}]);
+		await photonRequest(ctx, {
+			method: 'GET',
+			path: '/v1/organizations/current',
+			headers: { 'Photon-Version': '2020-01-01' },
+		});
+		expect(calls[0].headers).toMatchObject({ 'Photon-Version': '2026-07-01' });
 	});
 
 	it('uses production by default', async () => {

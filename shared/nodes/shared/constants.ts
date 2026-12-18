@@ -35,8 +35,15 @@ function resolveCredentialName(): string {
 
 export const CREDENTIAL_NAME: string = resolveCredentialName();
 
-/** Webhook payload version every trigger subscribes with. */
+/**
+ * The Photon API version (date) these packages are written against. Sent as the Photon-Version header
+ * on every request (transport.ts, and inlined in the credential test in oauth2Credential.ts) and used
+ * as the webhook payload version every trigger subscribes with.
+ */
 export const API_VERSION = '2026-07-01';
+
+/** Header that pins the API version. Photon rejects requests without it (400 INVALID_API_VERSION). */
+export const API_VERSION_HEADER = 'Photon-Version';
 
 /** Photon's API, used when the credential has no Custom API URL. */
 export const DEFAULT_API_BASE_URL = 'https://api.photon.codes';
