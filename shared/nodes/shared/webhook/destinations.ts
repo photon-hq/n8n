@@ -19,7 +19,7 @@ export const DESTINATION_NAME_MAX_LENGTH = 256;
 
 /** WebhookDestination as returned by GET/LIST/DELETE (only the fields we use). */
 interface RemoteDestination {
-	destinationId: string;
+	id: string;
 	name: string;
 	url: string;
 	enabledEvents: string[];
@@ -28,9 +28,17 @@ interface RemoteDestination {
 	apiVersion?: string;
 }
 
-interface CreateDestinationResponse {
-	destination: RemoteDestination;
-	signingSecret: string;
+/**
+ * The created destination, flat, with its one-time signing secret beside its fields. The secret
+ * is null when Photon answers a retried create as an idempotent replay: it is never sent twice.
+ */
+interface CreateDestinationResponse extends RemoteDestination {
+	signingSecret: string | null;
+}
+
+/** A rotation's answer; the secret is null on an idempotent replay, as on create. */
+interface RotateSecretResponse {
+	signingSecret: string | null;
 }
 
 const UNTAGGED_NAME_PREFIX = `${DESTINATION_NAME_PREFIX}: `;
@@ -82,6 +90,32 @@ function destinationsPath(projectId: string): string {
 
 function destinationPath(projectId: string, destinationId: string): string {
 	return `${destinationsPath(projectId)}/${encodeURIComponent(destinationId)}`;
+}
+
+/**
+ * The destination's `id`. The 2026-07-01 API always sends a string `id`; anything else means the
+ * response is not that shape, and acting on it would store or DELETE an "undefined" destination.
+ */
+function requireDestinationId(ctx: IHookFunctions, destination: { id?: unknown }): string {
+	if (typeof destination.id === 'string' && destination.id !== '') return destination.id;
+	throw new NodeOperationError(
+		ctx.getNode(),
+		'Photon returned a webhook destination without an id',
+		{
+			description: `This node reads the \`id\` field of API version ${API_VERSION}. Check that the credential points at an API that serves this version, then try again.`,
+		},
+	);
+}
+
+/** Lists the project's destinations, each checked to carry an id (see requireDestinationId). */
+async function listDestinations(ctx: IHookFunctions, projectId: string): Promise<RemoteDestination[]> {
+	const destinations = await photonPaginate<RemoteDestination>(
+		ctx,
+		{ method: 'GET', path: destinationsPath(projectId), qs: { pageSize: 100 } },
+		'destinations',
+	);
+	for (const destination of destinations) requireDestinationId(ctx, destination);
+	return destinations;
 }
 
 /** Reads the StoredDestination from node static data, or undefined when absent or incomplete. */
@@ -246,7 +280,7 @@ function pathFromWebhookSegment(path: string, webhookId: string): string | undef
  * webhook on the project); rule 2 and the path match prevent that.
  */
 export function isStaleOwnDestination(
-	remote: Pick<RemoteDestination, 'destinationId' | 'name' | 'url'>,
+	remote: Pick<RemoteDestination, 'id' | 'name' | 'url'>,
 	currentUrl: string,
 	webhookId: string | undefined,
 	storedId: string | undefined,
@@ -260,7 +294,7 @@ export function isStaleOwnDestination(
 	if (!currentPath.split('/').includes(webhookId)) return false;
 	const candidatePath = trimSlash(candidate.pathname);
 	const sameInstance = tag !== undefined && remote.name.startsWith(taggedNamePrefix(tag));
-	if (sameInstance && storedId !== undefined && remote.destinationId === storedId) {
+	if (sameInstance && storedId !== undefined && remote.id === storedId) {
 		const tail = pathFromWebhookSegment(currentPath, webhookId);
 		const samePlace = candidate.origin === current.origin || isDevHost(candidate.hostname);
 		if (samePlace && tail !== undefined && tail === pathFromWebhookSegment(candidatePath, webhookId)) {
@@ -280,7 +314,7 @@ export function isStaleOwnDestination(
  * Creating a second destination for the URL would sign each event twice with different secrets.
  */
 function isConflictingDestination(
-	remote: Pick<RemoteDestination, 'destinationId' | 'name' | 'url'>,
+	remote: Pick<RemoteDestination, 'id' | 'name' | 'url'>,
 	currentUrl: string,
 	webhookId: string | undefined,
 	storedId: string | undefined,
@@ -401,11 +435,7 @@ async function deleteStaleDestinations(
 ): Promise<void> {
 	const webhookId = ctx.getNode().webhookId;
 	const tag = instanceTag(ctx);
-	const candidates = await photonPaginate<RemoteDestination>(
-		ctx,
-		{ method: 'GET', path: destinationsPath(projectId), qs: { pageSize: 100 } },
-		'destinations',
-	);
+	const candidates = await listDestinations(ctx, projectId);
 	const conflict = candidates.find(
 		(remote) => !remote.deletedAt && isConflictingDestination(remote, url, webhookId, stored?.id, tag),
 	);
@@ -415,7 +445,7 @@ async function deleteStaleDestinations(
 			'Another n8n instance already receives Photon events at this webhook URL.',
 			{
 				description:
-					`The Photon destination "${conflict.name}" (${conflict.destinationId}) in this project already sends to ${url}. ` +
+					`The Photon destination "${conflict.name}" (${conflict.id}) in this project already sends to ${url}. ` +
 					'If that n8n instance is gone, delete the destination in the Photon Dashboard under Webhooks, then activate the workflow again. ' +
 					'If it is still running, give this n8n instance its own WEBHOOK_URL.',
 			},
@@ -423,13 +453,13 @@ async function deleteStaleDestinations(
 	}
 	const deletions: Array<{ projectId: string; id: string }> = candidates
 		.filter((remote) => isStaleOwnDestination(remote, url, webhookId, stored?.id, tag))
-		.map((remote) => ({ projectId, id: remote.destinationId }));
+		.map((remote) => ({ projectId, id: remote.id }));
 
 	// The stored destination may belong to a project this node no longer uses, or be missing
 	// from the listing (for example when it is disabled), so look it up directly.
 	if (
 		stored &&
-		!(stored.projectId === projectId && candidates.some((r) => r.destinationId === stored.id))
+		!(stored.projectId === projectId && candidates.some((r) => r.id === stored.id))
 	) {
 		// In another project the credential may no longer have access (401/403), e.g. after
 		// switching to another organization. We cannot clean that one up, and it must not block
@@ -494,8 +524,8 @@ export async function createDestination(
 	const response = await photonRequest<CreateDestinationResponse>(ctx, {
 		method: 'POST',
 		path: destinationsPath(args.projectId),
-		// New key per activation: a retry inside photonRequest replays the same create (and its
-		// secret), while the next activation creates a new destination.
+		// New key per activation: a retry inside photonRequest replays the same create (without
+		// its secret; see rotateSecret), while the next activation creates a new destination.
 		idempotencyKey: randomUUID(),
 		body: {
 			name: destinationName(ctx),
@@ -505,15 +535,46 @@ export async function createDestination(
 		},
 	});
 
+	const id = requireDestinationId(ctx, response);
 	const destination: StoredDestination = {
-		id: response.destination.destinationId,
-		signingSecret: response.signingSecret,
+		id,
+		signingSecret: response.signingSecret ?? (await rotateSecret(ctx, args.projectId, id)),
 		url,
 		projectId: args.projectId,
 		events: [...args.events],
 	};
 	staticData[STORED_DESTINATION_KEY] = destination as unknown as IDataObject;
 	return destination;
+}
+
+/**
+ * Mints a new signing secret for a destination whose create came back without one. A create
+ * that photonRequest sent again (after a 429, or a 503 with Retry-After) can be answered as an
+ * idempotent replay, which carries no secret; without one the trigger would refuse every
+ * delivery until Photon disables the destination. Nobody ever held the lost secret, so the old
+ * one stops at once (overlapSeconds 0).
+ */
+async function rotateSecret(
+	ctx: IHookFunctions,
+	projectId: string,
+	destinationId: string,
+): Promise<string> {
+	// A second attempt with a fresh key: if the first rotation was processed but answered with a
+	// 503 + Retry-After, photonRequest's retry replays it and the secret comes back null.
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const rotated = await photonRequest<RotateSecretResponse>(ctx, {
+			method: 'POST',
+			path: `${destinationPath(projectId, destinationId)}/secret-rotations`,
+			idempotencyKey: randomUUID(),
+			body: { overlapSeconds: 0 },
+		});
+		if (rotated.signingSecret) return rotated.signingSecret;
+	}
+	throw new NodeOperationError(
+		ctx.getNode(),
+		"Photon created this trigger's webhook destination but did not return its signing secret",
+		{ description: 'Activate the workflow again to create a new destination.' },
+	);
 }
 
 /**
@@ -594,18 +655,14 @@ async function deleteUnsavedDestination(ctx: IHookFunctions, url: string): Promi
 	try {
 		const projectId = String(ctx.getNodeParameter('project', '') ?? '');
 		if (!projectId) return;
-		const candidates = await photonPaginate<RemoteDestination>(
-			ctx,
-			{ method: 'GET', path: destinationsPath(projectId), qs: { pageSize: 100 } },
-			'destinations',
-		);
+		const candidates = await listDestinations(ctx, projectId);
 		for (const remote of candidates) {
 			if (
 				remote.url === url &&
 				typeof remote.name === 'string' &&
 				remote.name.startsWith(taggedNamePrefix(tag))
 			) {
-				await deleteRemote(ctx, projectId, remote.destinationId);
+				await deleteRemote(ctx, projectId, remote.id);
 			}
 		}
 	} catch {
