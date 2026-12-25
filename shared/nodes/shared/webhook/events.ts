@@ -130,6 +130,10 @@ function asNumber(value: unknown): number | undefined {
  * The content an edit carries. Since ENG-4478 an edit is a Message whose content is
  * `{ type: "message.update", content: <the edited Message's complete content> }` and whose
  * parentMessageId is the edited Message. Other content is returned unchanged.
+ *
+ * Photon no longer sends new edits this way (an edit made through the API is reported as
+ * `message.updated`), but Get and Get Many can still return Messages stored like this, so they are
+ * still read.
  */
 export function unwrapUpdate(content: Obj | undefined): Obj | undefined {
 	if (content?.type === 'message.update') return asObject(content.content);

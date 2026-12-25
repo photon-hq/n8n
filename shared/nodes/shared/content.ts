@@ -35,33 +35,20 @@ export const content = {
 	/** `SendGroupContent`: several parts in one message (Telegram album). Parts may not be groups. */
 	group: (parts: IDataObject[]): IDataObject => ({ type: 'group', parts }),
 	/**
-	 * Edit: `SendMessageUpdateContent`, `{ type: "message.update", content: <content after the edit> }`.
-	 * Send with parentMessageId = the message to edit. (There is no `text.update` send type.) The
-	 * inner content must match the target's: only a text message's text or a file's caption may
-	 * change, otherwise the API answers 422 UNSUPPORTED_CONTENT.
+	 * Edit of a text message: `UpdateTextContent`, the body's `content` for
+	 * PATCH /v1/projects/{id}/messages/{messageId}. The update must match the target's content type:
+	 * only a text message's text or a file's caption may change, otherwise the API answers
+	 * 422 UNSUPPORTED_CONTENT.
 	 */
-	textUpdate: (text: string, format: TextFormat = 'plain'): IDataObject => ({
-		type: 'message.update',
-		content: content.text(text, format),
-	}),
+	textUpdate: (text: string, format: TextFormat = 'plain'): IDataObject => content.text(text, format),
 	/**
-	 * Edit of a file's caption: the target's attachment with the new caption. An empty caption
-	 * leaves out `metadata.caption`, which removes the caption.
+	 * Edit of a file's caption (`UpdateAttachmentContent`): the target's attachment with the new
+	 * caption. An empty caption leaves out `metadata.caption`, which removes the caption.
 	 */
-	captionUpdate: (attachmentId: string, caption: string, format: TextFormat = 'plain'): IDataObject => ({
-		type: 'message.update',
-		content: content.attachment(attachmentId, caption, format),
-	}),
-	/**
-	 * Delete: `SendMessageDeleteContent`, `{ type: "message.delete", reason?, scope? }`.
-	 * Send with parentMessageId = the message to delete. Both fields are free-form strings.
-	 */
-	messageDelete: (reason?: string, scope?: string): IDataObject => {
-		const body: IDataObject = { type: 'message.delete' };
-		if (reason) body.reason = reason;
-		if (scope) body.scope = scope;
-		return body;
-	},
+	captionUpdate: (attachmentId: string, caption: string, format: TextFormat = 'plain'): IDataObject =>
+		content.attachment(attachmentId, caption, format),
+	/** `SendTypingContent`: `{ type: "typing", active }`, sent with POST /messages like a message. */
+	typing: (active: boolean): IDataObject => ({ type: 'typing', active }),
 };
 
 /** `SendTelegramOptions`. */

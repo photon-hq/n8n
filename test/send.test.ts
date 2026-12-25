@@ -524,8 +524,19 @@ describe('Mark as Read', () => {
 		const { ctx, calls } = executeContext(markRead, [received('imessage'), {}]);
 		const [[out]] = await executeAction(ctx, [IMESSAGE]);
 		expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
-		expect(String(calls[1].url)).toMatch(/\/messages\/pho_msg_1\/read$/);
+		expect(String(calls[1].url)).toMatch(new RegExp(`/spaces/${SPACE}/read$`));
+		expect(calls[1].qs).toBeUndefined();
 		expect(out.json).toEqual({ messageId: 'pho_msg_1', read: true });
+	});
+
+	it('marks it read as the line that received it', async () => {
+		const LINE = 'pho_usr_01kyx9xp00e008000000000002';
+		const { ctx, calls } = executeContext(markRead, [
+			{ ...received('imessage'), receivedBy: { id: LINE, kind: 'agent', handle: '+14155550100' } },
+			{},
+		]);
+		await executeAction(ctx, [IMESSAGE]);
+		expect(calls[1].qs).toEqual({ actorId: LINE });
 	});
 
 	it('explains that iMessage groups have no read receipts', async () => {

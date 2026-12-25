@@ -208,8 +208,12 @@ export function makeTriggerWebhookMethods(channels: ChannelDefinition[]) {
 	};
 }
 
-/** Content types that are actions, not messages: typing indicators and read receipts. */
-const NON_MESSAGE_CONTENT = new Set(['space.typing.update', 'message.read']);
+/**
+ * Content types that are actions, not messages: typing indicators, read receipts and profile
+ * shares. `typing` and `profile` are the current types; `space.typing.update` and `message.read`
+ * are kept for events sent before they were renamed.
+ */
+const NON_MESSAGE_CONTENT = new Set(['typing', 'profile', 'space.typing.update', 'message.read']);
 
 /** Handles one delivery: verify, drop duplicates, filter, flatten. */
 export async function handleWebhook(

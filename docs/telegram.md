@@ -128,16 +128,16 @@ Edit and Delete output the request, not the result:
   "messageId": "pho_msg_...",
   "conversationId": "pho_spc_...",
   "channel": "telegram",
-  "actionMessageId": "pho_msg_...",
-  "status": "sent"
+  "status": "accepted"
 }
 ```
 
-`status` is `sent` once Photon has accepted the change and passed it to Telegram. Telegram applies
-it afterwards, so a change can still fail, for example a delete of a message older than 48 hours.
-The outcome arrives later as a **Delivered** or **Failed** event in the Telegram (Photon)
-Trigger; a Failed event's `failureReason` says why. `actionMessageId` is the ID Photon gave the
-edit or delete request itself.
+`status` is `accepted` once Photon has accepted the change. Telegram applies it afterwards, so a
+change can still fail, for example a delete of a message older than 48 hours. Photon reports the
+outcome as a `message.updated` or `message.deleted` event, or `message.update.failed` or
+`message.delete.failed`; the Telegram (Photon) Trigger doesn't subscribe to these yet, so use a
+separate [webhook destination](https://docs.photon.codes/beta/message-delivery/webhook) to follow
+them. Delete returns `deleted` instead when the message was already deleted.
 
 Get, Edit, Delete and Show Typing only take Telegram messages and conversations. Given an ID
 from another channel, they stop with an error before changing anything.

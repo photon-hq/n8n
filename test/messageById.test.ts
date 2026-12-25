@@ -8,7 +8,6 @@ import { fakeContext, n8nHttpError, problem } from './photonHarness';
 const PROJECT = 'pho_prj_01kyx9xp00e008000000000001';
 const SPACE = 'pho_spc_01kyx9xp00e008000000000001';
 const MESSAGE = 'pho_msg_01kyx9xp00e008000000000001';
-const ACTION = 'pho_msg_01kyx9xp00e008000000000002';
 const BOT = 'pho_usr_01kyx9xp00e008000000000002';
 const HUMAN = 'pho_usr_01kyx9xp00e008000000000001';
 
@@ -36,7 +35,8 @@ function sentByBot(platform = 'telegram') {
 	};
 }
 
-const DISPATCHED = { id: ACTION, status: 'dispatched', createdAt: 'now' };
+/** The empty 202 PATCH and DELETE answer, as n8n returns it with returnFullResponse. */
+const ACCEPTED = { statusCode: 202, headers: {}, body: '' };
 
 beforeEach(() => clearRecipientCache());
 
@@ -61,26 +61,24 @@ describe('Edit', () => {
 	it('sends the new text in the chosen format', async () => {
 		const { calls, result } = run(
 			{ operation: 'edit', text: '*Updated*', options: { textFormat: 'markdown' } },
-			[sentByBot(), DISPATCHED],
+			[sentByBot(), ACCEPTED],
 		);
 		await result();
+		expect(calls[1].method).toBe('PATCH');
+		expect(String(calls[1].url)).toMatch(new RegExp(`/v1/projects/${PROJECT}/messages/${MESSAGE}$`));
+		expect(calls[1].headers).toHaveProperty('Idempotency-Key');
 		expect(calls[1].body).toEqual({
-			spaceId: SPACE,
-			senderId: BOT,
-			content: {
-				type: 'message.update',
-				content: { type: 'text', format: 'markdown', text: '*Updated*' },
-			},
-			parentMessageId: MESSAGE,
+			content: { type: 'text', format: 'markdown', text: '*Updated*' },
 		});
 	});
 
 	it('sends plain text without a format option', async () => {
-		const { calls, result } = run({ operation: 'edit', text: 'Updated' }, [sentByBot(), DISPATCHED]);
+		const { calls, result } = run({ operation: 'edit', text: 'Updated' }, [sentByBot(), ACCEPTED]);
 		await result();
 		expect((calls[1].body as IDataObject).content).toEqual({
-			type: 'message.update',
-			content: { type: 'text', format: 'plain', text: 'Updated' },
+			type: 'text',
+			format: 'plain',
+			text: 'Updated',
 		});
 	});
 
@@ -91,13 +89,12 @@ describe('Edit', () => {
 	});
 
 	it("reports the API's status, not a finished edit", async () => {
-		const { result } = run({ operation: 'edit', text: 'Updated' }, [sentByBot(), DISPATCHED]);
+		const { result } = run({ operation: 'edit', text: 'Updated' }, [sentByBot(), ACCEPTED]);
 		expect(await result()).toEqual({
 			messageId: MESSAGE,
 			conversationId: SPACE,
 			channel: 'telegram',
-			actionMessageId: ACTION,
-			status: 'sent',
+			status: 'accepted',
 		});
 	});
 });
@@ -115,29 +112,26 @@ describe('Edit on a file', () => {
 					attachmentId: ATTACHMENT,
 					metadata: { caption: { format: 'plain', text: 'Old' } },
 				}),
-				DISPATCHED,
+				ACCEPTED,
 			],
 		);
 		await result();
 		expect((calls[1].body as IDataObject).content).toEqual({
-			type: 'message.update',
-			content: {
-				type: 'attachment',
-				attachmentId: ATTACHMENT,
-				metadata: { caption: { format: 'markdown', text: 'New caption' } },
-			},
+			type: 'attachment',
+			attachmentId: ATTACHMENT,
+			metadata: { caption: { format: 'markdown', text: 'New caption' } },
 		});
 	});
 
 	it('removes the caption when the new text is empty', async () => {
 		const { calls, result } = run({ operation: 'edit', text: ' ' }, [
 			withContent({ type: 'attachment', attachmentId: ATTACHMENT }),
-			DISPATCHED,
+			ACCEPTED,
 		]);
 		await result();
 		expect((calls[1].body as IDataObject).content).toEqual({
-			type: 'message.update',
-			content: { type: 'attachment', attachmentId: ATTACHMENT },
+			type: 'attachment',
+			attachmentId: ATTACHMENT,
 		});
 	});
 
@@ -162,17 +156,26 @@ describe('Edit on a file', () => {
 
 describe('Delete', () => {
 	it("reports the API's status, not a finished delete", async () => {
-		const { calls, result } = run({ operation: 'delete' }, [sentByBot(), DISPATCHED]);
+		const { calls, result } = run({ operation: 'delete' }, [sentByBot(), ACCEPTED]);
 		const out = await result();
-		expect((calls[1].body as IDataObject).content).toEqual({ type: 'message.delete' });
+		expect(calls[1].method).toBe('DELETE');
+		expect(String(calls[1].url)).toMatch(new RegExp(`/v1/projects/${PROJECT}/messages/${MESSAGE}$`));
+		expect(calls[1].body).toBeUndefined();
+		expect(calls[1].headers).not.toHaveProperty('Idempotency-Key');
 		expect(out).toEqual({
 			messageId: MESSAGE,
 			conversationId: SPACE,
 			channel: 'telegram',
-			actionMessageId: ACTION,
-			status: 'sent',
+			status: 'accepted',
 		});
-		expect(out).not.toHaveProperty('deleted');
+	});
+
+	it('reports a message that was already deleted', async () => {
+		const { result } = run({ operation: 'delete' }, [
+			sentByBot(),
+			{ statusCode: 204, headers: {}, body: '' },
+		]);
+		expect(await result()).toMatchObject({ messageId: MESSAGE, status: 'deleted' });
 	});
 
 	it('refuses a message from another channel before changing anything', async () => {
@@ -271,6 +274,12 @@ describe('Show Typing', () => {
 			n8nHttpError(422, problem('SPACE_NOT_SENDABLE', 422)),
 		]);
 		await expect(result()).rejects.toThrow('Telegram bots can only send to private chats.');
-		expect(calls[3].body).toEqual({ senderId: BOT, typing: true });
+		expect(calls[3].method).toBe('POST');
+		expect(String(calls[3].url)).toMatch(new RegExp(`/v1/projects/${PROJECT}/messages$`));
+		expect(calls[3].body).toEqual({
+			spaceId: SPACE,
+			senderId: BOT,
+			content: { type: 'typing', active: true },
+		});
 	});
 });

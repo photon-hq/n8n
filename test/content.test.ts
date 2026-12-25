@@ -5,8 +5,8 @@ import { buildSendBody, content } from '../shared/nodes/shared/content';
 /**
  * Hand-written copies of the relevant schemas from the staging OpenAPI spec
  * (components.schemas.SendMessageRequest, SendTextContent, SendAttachmentContent,
- * SendAttachmentCaption, SendVoiceContent, SendGroupContent, SendMessageUpdateContent,
- * SendMessageDeleteContent, SendTelegramOptions). Every one is `additionalProperties: false`.
+ * SendAttachmentCaption, SendVoiceContent, SendGroupContent, SendTypingContent, UpdateTextContent,
+ * UpdateAttachmentContent, SendTelegramOptions). Every one is `additionalProperties: false`.
  */
 type Shape = { required: string[]; props: Record<string, (value: unknown) => boolean> };
 
@@ -53,21 +53,16 @@ const group: Shape = {
 		parts: (value) => Array.isArray(value) && value.length >= 1 && value.every(leaf),
 	},
 };
-const messageUpdate: Shape = {
-	required: ['type', 'content'],
-	props: {
-		type: constant('message.update'),
-		content: (value) => leaf(value) || conforms(value, group),
-	},
+const typing: Shape = {
+	required: ['type', 'active'],
+	props: { type: constant('typing'), active: (value) => typeof value === 'boolean' },
 };
-const messageDelete: Shape = {
-	required: ['type'],
-	props: { type: constant('message.delete'), reason: nonEmpty, scope: nonEmpty },
+const textUpdate: Shape = {
+	required: ['type', 'text'],
+	props: { type: constant('text'), format: nonEmpty, text: nonEmpty },
 };
 const sendContent = (value: unknown) =>
-	[text, attachment, voice, group, messageUpdate, messageDelete].some((shape) =>
-		conforms(value, shape),
-	);
+	[text, attachment, voice, group, typing].some((shape) => conforms(value, shape));
 const telegramOptions: Shape = {
 	required: [],
 	props: {
@@ -110,7 +105,7 @@ describe('content builders', () => {
 		expect(content.attachment(ATT, '')).not.toHaveProperty('metadata');
 	});
 
-	it('builds voice, group, message.update and message.delete', () => {
+	it('builds voice, group, typing and the PATCH update content', () => {
 		expect(conforms(content.voice(ATT), voice)).toBe(true);
 		const album = content.group([content.attachment(ATT, 'one'), content.attachment(ATT2)]);
 		expect(album).toEqual({
@@ -126,31 +121,23 @@ describe('content builders', () => {
 		});
 		expect(conforms(album, group)).toBe(true);
 
+		expect(content.typing(true)).toEqual({ type: 'typing', active: true });
+		expect(conforms(content.typing(false), typing)).toBe(true);
+
 		const edit = content.textUpdate('Fixed', 'markdown');
-		expect(edit).toEqual({
-			type: 'message.update',
-			content: { type: 'text', format: 'markdown', text: 'Fixed' },
-		});
-		expect(conforms(edit, messageUpdate)).toBe(true);
+		expect(edit).toEqual({ type: 'text', format: 'markdown', text: 'Fixed' });
+		expect(conforms(edit, textUpdate)).toBe(true);
 
 		const captionEdit = content.captionUpdate(ATT, 'New caption', 'markdown');
 		expect(captionEdit).toEqual({
-			type: 'message.update',
-			content: {
-				type: 'attachment',
-				attachmentId: ATT,
-				metadata: { caption: { format: 'markdown', text: 'New caption' } },
-			},
+			type: 'attachment',
+			attachmentId: ATT,
+			metadata: { caption: { format: 'markdown', text: 'New caption' } },
 		});
-		expect(conforms(captionEdit, messageUpdate)).toBe(true);
+		expect(conforms(captionEdit, attachment)).toBe(true);
 		const cleared = content.captionUpdate(ATT, '');
-		expect(cleared).toEqual({ type: 'message.update', content: { type: 'attachment', attachmentId: ATT } });
-		expect(conforms(cleared, messageUpdate)).toBe(true);
-
-		expect(content.messageDelete()).toEqual({ type: 'message.delete' });
-		const unsend = content.messageDelete('mistake', 'everyone');
-		expect(unsend).toEqual({ type: 'message.delete', reason: 'mistake', scope: 'everyone' });
-		expect(conforms(unsend, messageDelete)).toBe(true);
+		expect(cleared).toEqual({ type: 'attachment', attachmentId: ATT });
+		expect(conforms(cleared, attachment)).toBe(true);
 	});
 });
 

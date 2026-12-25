@@ -164,7 +164,12 @@ describe('handleWebhook', () => {
 	});
 
 	it('skips typing indicators and read receipts, which are not messages', async () => {
-		for (const content of [{ type: 'space.typing.update', typing: true }, { type: 'message.read' }]) {
+		for (const content of [
+			{ type: 'typing', active: true },
+			{ type: 'profile' },
+			{ type: 'space.typing.update', typing: true },
+			{ type: 'message.read' },
+		]) {
 			const { ctx, json } = delivery({
 				type: 'message.failed',
 				events: ['message.failed'],

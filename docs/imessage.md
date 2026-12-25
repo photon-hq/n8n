@@ -236,7 +236,7 @@ Lists iMessage messages in the project, newest first. Returns one item per messa
 
 ### Message > Mark as Read
 
-Marks a received message as read. The **Message ID** must be an iMessage message your project received. This works in direct conversations only: iMessage has no read receipts in groups, so a group message fails with "iMessage can only mark messages as read in direct conversations, not in groups." To skip group messages, put an **If** node on the trigger's `isGroup` before this step.
+Marks a received message's conversation as read, as the line that received it. The **Message ID** must be an iMessage message your project received. This works in direct conversations only: iMessage has no read receipts in groups, so a group message fails with "iMessage can only mark messages as read in direct conversations, not in groups." To skip group messages, put an **If** node on the trigger's `isGroup` before this step.
 
 | Field | Description |
 | --- | --- |

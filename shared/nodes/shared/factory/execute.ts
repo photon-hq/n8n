@@ -546,6 +546,9 @@ function isReadReceipt(message: PhotonMessage): boolean {
 	return (message.content as IDataObject | undefined)?.type === 'message.read';
 }
 
+/** A Photon User ID, the form `actorId` accepts (OpenAPI `markSpaceRead`). */
+const AGENT_USER_ID = /^pho_usr_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
+
 /** The channels that can mark messages as read, for errors: "iMessage". */
 const READABLE_CHANNELS = ALL_CHANNELS.filter((channel) =>
 	channel.operations.includes('message.markRead'),
@@ -569,10 +572,14 @@ async function markRead(
 	const message = await getOwnChannelMessage(ctx, channels, projectId, itemIndex);
 	const messageId = requireString(ctx, 'messageId', itemIndex);
 	const channel = channelFor(message.platform);
+	// Read receipts are per conversation: the API marks the message's Space read. The line that
+	// received the message reads it; without one, Photon picks the line from the Space.
+	const actorId = message.receivedBy?.id;
 	try {
 		await photonRequest(ctx, {
 			method: 'POST',
-			path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+			path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(message.space.id)}/read`,
+			qs: typeof actorId === 'string' && AGENT_USER_ID.test(actorId) ? { actorId } : undefined,
 			platform: channel?.platform,
 			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.markRead'),
 		});
@@ -604,9 +611,9 @@ async function markRead(
 }
 
 /**
- * Edit and Delete are sent as messages (`message.update`, `message.delete`) that point at the
- * original. The API accepts them (202, status `dispatched`) before the channel applies them, so
- * the output reports that status, and the outcome arrives later as a Delivered or Failed event.
+ * Edit is `PATCH /messages/{id}` and Delete is `DELETE /messages/{id}`. The API accepts them with an
+ * empty 202 before the channel applies them, so the output reports `accepted`, and the outcome
+ * arrives later as a `message.updated` / `message.deleted` (or `.failed`) event.
  */
 async function editOrDelete(
 	ctx: IExecuteFunctions,
@@ -625,39 +632,41 @@ async function editOrDelete(
 		});
 	}
 	assertChangeable(ctx, original, operation, itemIndex);
-	let body: IDataObject;
+	const path = `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}`;
+	let response: { statusCode?: number } | undefined;
 	if (operation === 'edit') {
 		const options = ctx.getNodeParameter('options', itemIndex, {}) as IDataObject;
 		const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
 		const text = ctx.getNodeParameter('text', itemIndex) as string;
-		body = editContent(ctx, original, text, format, itemIndex);
+		response = await photonRequest<{ statusCode?: number }>(ctx, {
+			method: 'PATCH',
+			path,
+			body: { content: editContent(ctx, original, text, format, itemIndex) },
+			platform,
+			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.edit'),
+			returnFullResponse: true,
+		});
 	} else {
-		body = content.messageDelete();
+		// DELETE takes no Idempotency-Key: repeating it answers 202 (in progress) or 204 (done).
+		response = await photonRequest<{ statusCode?: number }>(ctx, {
+			method: 'DELETE',
+			path,
+			platform,
+			returnFullResponse: true,
+		});
 	}
-	const sent = await photonRequest<PhotonMessage>(ctx, {
-		method: 'POST',
-		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
-		body: buildSendBody({
-			spaceId: original.space.id,
-			senderId,
-			content: body,
-			parentMessageId: messageId,
-		}),
-		platform,
-		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, `message.${operation}`),
-	});
 	return {
 		messageId,
 		conversationId: original.space.id,
 		channel: original.platform,
-		actionMessageId: sent.id,
-		status: sent.status === 'dispatched' ? 'sent' : sent.status,
+		// 202: the channel hasn't applied it yet. 204 (Delete only): the message was already deleted.
+		status: response?.statusCode === 204 ? 'deleted' : 'accepted',
 	};
 }
 
 /**
- * The `message.update` content for an edit. The API only lets an edit change a text message's text
- * or a file's caption, and requires the update to carry the target's content type (and, for a file,
+ * The `UpdateContent` for an edit. The API only lets an edit change a text message's text or a
+ * file's caption, and requires the update to carry the target's content type (and, for a file,
  * its attachment), so the update is built from the original message.
  */
 /** Statuses of a message Photon has accepted but Telegram hasn't confirmed yet. */
@@ -1019,10 +1028,11 @@ async function setTyping(
 		itemIndex,
 	);
 	const { senderId } = await agentOfSpace(ctx, projectId, space, itemIndex);
+	// Typing is sent like a message, with `typing` content; the API has no typing endpoint.
 	await photonRequest(ctx, {
 		method: 'POST',
-		path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(conversationId)}/typing`,
-		body: { senderId, typing },
+		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
+		body: buildSendBody({ spaceId: conversationId, senderId, content: content.typing(typing) }),
 		platform: space.platform,
 		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'conversation.typing', String(typing)),
 	});
