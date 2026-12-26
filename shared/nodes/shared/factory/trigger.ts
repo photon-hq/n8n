@@ -122,6 +122,20 @@ export function buildTriggerProperties(
 					value: EVENT_TYPES.failed,
 					description: 'A message you sent could not be delivered',
 				},
+				...(channels.some((channel) => channel.changeEvents)
+					? [
+							{
+								name: 'Edited',
+								value: EVENT_TYPES.updated,
+								description: 'A message was edited, by the person or by this project',
+							},
+							{
+								name: 'Deleted',
+								value: EVENT_TYPES.deleted,
+								description: 'A message was unsent, or a reaction removed',
+							},
+						]
+					: []),
 			],
 			default: [EVENT_TYPES.received],
 		},
@@ -208,8 +222,14 @@ export function makeTriggerWebhookMethods(channels: ChannelDefinition[]) {
 	};
 }
 
-/** Content types that are actions, not messages: typing indicators and read receipts. */
-const NON_MESSAGE_CONTENT = new Set(['space.typing.update', 'message.read']);
+/**
+ * Content types that are actions, not messages: typing indicators, read receipts and profile
+ * shares (`typing` and `profile` since contracts 0.39.0; `space.typing.update` before it).
+ */
+const NON_MESSAGE_CONTENT = new Set(['typing', 'profile', 'space.typing.update', 'message.read']);
+
+/** Events that carry a Message after it changed: an edit or a deletion. */
+const CHANGE_EVENTS = new Set<string>([EVENT_TYPES.updated, EVENT_TYPES.deleted]);
 
 /** Handles one delivery: verify, drop duplicates, filter, flatten. */
 export async function handleWebhook(
@@ -312,8 +332,11 @@ export async function handleWebhook(
 		// Only the handles of lines selected now count: a line removed from the selection after
 		// activation must stop matching even if its handle is still stored.
 		const lineHandles = storedLineHandles(staticData, lines);
-		// The line is the recipient of a received message, and the sender of a sent one.
-		const received = event.type === EVENT_TYPES.received;
+		// The line is the recipient of a received message, and the sender of a sent one. An edit or
+		// deletion carries the Message itself, so its status tells which.
+		const received =
+			event.type === EVENT_TYPES.received ||
+			(CHANGE_EVENTS.has(event.type) && object.status === 'received');
 		const line = received ? output.to : output.from;
 		// A Telegram bot's user handle is its numeric ID, not the username the line lists, so the
 		// line user's details.resourceId (set for every dedicated line) is matched too.

@@ -220,7 +220,7 @@ Output:
 }
 ```
 
-Fields without a value are left out. A reply adds `replyToMessageId`. An edit (Telegram only) has `isEdit` `true`, `editedMessageId` instead of `replyToMessageId`, and the content after the edit in `text` and `contentType`. A failed message adds `failureCode`. `text` joins several text parts with new lines; a file with a caption and no text gives the caption.
+Fields without a value are left out. A reply adds `replyToMessageId`. Edits now change the message itself. An older Telegram edit, stored as its own message, has `isEdit` `true`, `editedMessageId` instead of `replyToMessageId`, and the content after the edit in `text` and `contentType`. A failed message adds `failureCode`. `text` joins several text parts with new lines; a file with a caption and no text gives the caption.
 
 ### Message > Get Many
 
@@ -236,13 +236,13 @@ Lists iMessage messages in the project, newest first. Returns one item per messa
 
 ### Message > Mark as Read
 
-Marks a received message as read. The **Message ID** must be an iMessage message your project received. This works in direct conversations only: iMessage has no read receipts in groups, so a group message fails with "iMessage can only mark messages as read in direct conversations, not in groups." To skip group messages, put an **If** node on the trigger's `isGroup` before this step.
+Marks the conversation of a received message as read, up to its newest message, as the line that received it. The **Message ID** must be an iMessage message your project received. This works in direct conversations only: iMessage has no read receipts in groups, so a group message fails with "iMessage can only mark messages as read in direct conversations, not in groups." To skip group messages, put an **If** node on the trigger's `isGroup` before this step.
 
 | Field | Description |
 | --- | --- |
 | **Message ID** | Default: `{{ $json.messageId }}`. |
 
-Output: `{ "messageId": "pho_msg_...", "read": true }`.
+Output: `{ "messageId": "pho_msg_...", "conversationId": "pho_spc_...", "read": true }`.
 
 ### Contact > Add
 
@@ -312,7 +312,7 @@ When you activate the workflow, or click **Listen for test event**, the trigger 
 | Field | Description |
 | --- | --- |
 | **Project Name or ID** | The project to listen to. |
-| **Trigger On** | **New Message** (someone sent a message to one of your lines), **Delivered** (a message you sent was delivered), **Failed** (a message you sent could not be delivered). Pick one or more. Default: **New Message**. A workflow that replies to messages should trigger on **New Message** only, or check `event` before replying: **Delivered** and **Failed** also run for its own replies. The node shows a notice when **New Message** is chosen together with **Delivered** or **Failed**. |
+| **Trigger On** | **New Message** (someone sent a message to one of your lines), **Delivered** (a message you sent was delivered), **Failed** (a message you sent could not be delivered), **Edited** (a message was edited), **Deleted** (a message was unsent, or a reaction removed). Pick one or more. Default: **New Message**. A workflow that replies to messages should trigger on **New Message** only, or check `event` before replying: **Delivered** and **Failed** also run for its own replies. The node shows a notice when **New Message** is chosen together with **Delivered** or **Failed**. |
 
 ### Options
 
@@ -347,7 +347,7 @@ A new message:
 
 | Field | Description |
 | --- | --- |
-| `event` | `message.received`, `message.delivered` or `message.failed`. |
+| `event` | `message.received`, `message.delivered`, `message.failed`, `message.updated` or `message.deleted`. |
 | `channel` | `imessage`. |
 | `conversationId` | Pass it to **Send To** = **This Conversation** to reply. |
 | `messageId` | The message. |
@@ -359,8 +359,9 @@ A new message:
 | `receivedAt` | When it happened: received, delivered or failed. |
 | `status` | `received`, `delivered` or `failed`. |
 | `replyToMessageId` | Only when the message is a reply to another message. |
-| `isEdit` | `true` when the message is an edit of an earlier message. Only Telegram has edits, so on iMessage it is always `false`. An edit runs **New Message** again, with `text` and `attachments` as they are after the edit. |
-| `editedMessageId` | Only on edits: the message that was edited. |
+| `isEdit` | `true` for an **Edited** event, which carries the message itself with `text` and `attachments` as they are after the edit. |
+| `editedMessageId` | Only on **Edited** events: the message that was edited, the same as `messageId`. |
+| `deletedAt` | Only on **Deleted** events: when the message was deleted. The message keeps its content. |
 | `failureCode`, `failureReason` | Only on failed messages. See below. |
 | `raw` | Only with **Include Raw Event**. |
 

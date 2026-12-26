@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { IDataObject } from 'n8n-workflow';
-import { buildSendBody, content } from '../shared/nodes/shared/content';
+import { buildSendBody, content, updateContent } from '../shared/nodes/shared/content';
 
 /**
  * Hand-written copies of the relevant schemas from the staging OpenAPI spec
  * (components.schemas.SendMessageRequest, SendTextContent, SendAttachmentContent,
- * SendAttachmentCaption, SendVoiceContent, SendGroupContent, SendMessageUpdateContent,
- * SendMessageDeleteContent, SendTelegramOptions). Every one is `additionalProperties: false`.
+ * SendAttachmentCaption, SendVoiceContent, SendGroupContent, SendTypingContent,
+ * SendTelegramOptions, and UpdateContent for PATCH /messages/{id}). Every one is
+ * `additionalProperties: false`.
  */
 type Shape = { required: string[]; props: Record<string, (value: unknown) => boolean> };
 
@@ -53,21 +54,14 @@ const group: Shape = {
 		parts: (value) => Array.isArray(value) && value.length >= 1 && value.every(leaf),
 	},
 };
-const messageUpdate: Shape = {
-	required: ['type', 'content'],
-	props: {
-		type: constant('message.update'),
-		content: (value) => leaf(value) || conforms(value, group),
-	},
-};
-const messageDelete: Shape = {
-	required: ['type'],
-	props: { type: constant('message.delete'), reason: nonEmpty, scope: nonEmpty },
+const typing: Shape = {
+	required: ['type', 'active'],
+	props: { type: constant('typing'), active: (value) => typeof value === 'boolean' },
 };
 const sendContent = (value: unknown) =>
-	[text, attachment, voice, group, messageUpdate, messageDelete].some((shape) =>
-		conforms(value, shape),
-	);
+	[text, attachment, voice, group, typing].some((shape) => conforms(value, shape));
+/** UpdateContent, for the edits this package makes: a text, or a file with its new caption. */
+const update = (value: unknown) => conforms(value, text) || conforms(value, attachment);
 const telegramOptions: Shape = {
 	required: [],
 	props: {
@@ -110,7 +104,7 @@ describe('content builders', () => {
 		expect(content.attachment(ATT, '')).not.toHaveProperty('metadata');
 	});
 
-	it('builds voice, group, message.update and message.delete', () => {
+	it('builds voice, group and typing', () => {
 		expect(conforms(content.voice(ATT), voice)).toBe(true);
 		const album = content.group([content.attachment(ATT, 'one'), content.attachment(ATT2)]);
 		expect(album).toEqual({
@@ -126,31 +120,27 @@ describe('content builders', () => {
 		});
 		expect(conforms(album, group)).toBe(true);
 
-		const edit = content.textUpdate('Fixed', 'markdown');
-		expect(edit).toEqual({
-			type: 'message.update',
-			content: { type: 'text', format: 'markdown', text: 'Fixed' },
-		});
-		expect(conforms(edit, messageUpdate)).toBe(true);
+		expect(content.typing(true)).toEqual({ type: 'typing', active: true });
+		expect(conforms(content.typing(false), typing)).toBe(true);
+	});
+});
 
-		const captionEdit = content.captionUpdate(ATT, 'New caption', 'markdown');
+describe('update content builders', () => {
+	it("builds a text edit and a file's caption edit as the content after the edit", () => {
+		const edit = updateContent.text('Fixed', 'markdown');
+		expect(edit).toEqual({ type: 'text', format: 'markdown', text: 'Fixed' });
+		expect(update(edit)).toBe(true);
+
+		const captionEdit = updateContent.caption(ATT, 'New caption', 'markdown');
 		expect(captionEdit).toEqual({
-			type: 'message.update',
-			content: {
-				type: 'attachment',
-				attachmentId: ATT,
-				metadata: { caption: { format: 'markdown', text: 'New caption' } },
-			},
+			type: 'attachment',
+			attachmentId: ATT,
+			metadata: { caption: { format: 'markdown', text: 'New caption' } },
 		});
-		expect(conforms(captionEdit, messageUpdate)).toBe(true);
-		const cleared = content.captionUpdate(ATT, '');
-		expect(cleared).toEqual({ type: 'message.update', content: { type: 'attachment', attachmentId: ATT } });
-		expect(conforms(cleared, messageUpdate)).toBe(true);
-
-		expect(content.messageDelete()).toEqual({ type: 'message.delete' });
-		const unsend = content.messageDelete('mistake', 'everyone');
-		expect(unsend).toEqual({ type: 'message.delete', reason: 'mistake', scope: 'everyone' });
-		expect(conforms(unsend, messageDelete)).toBe(true);
+		expect(update(captionEdit)).toBe(true);
+		const cleared = updateContent.caption(ATT, '');
+		expect(cleared).toEqual({ type: 'attachment', attachmentId: ATT });
+		expect(update(cleared)).toBe(true);
 	});
 });
 

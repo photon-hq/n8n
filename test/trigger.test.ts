@@ -163,8 +163,13 @@ describe('handleWebhook', () => {
 		expect(json).not.toHaveBeenCalled();
 	});
 
-	it('skips typing indicators and read receipts, which are not messages', async () => {
-		for (const content of [{ type: 'space.typing.update', typing: true }, { type: 'message.read' }]) {
+	it('skips typing indicators, read receipts and profile shares, which are not messages', async () => {
+		for (const content of [
+			{ type: 'typing', active: true },
+			{ type: 'profile' },
+			{ type: 'space.typing.update', typing: true },
+			{ type: 'message.read' },
+		]) {
 			const { ctx, json } = delivery({
 				type: 'message.failed',
 				events: ['message.failed'],
@@ -174,6 +179,23 @@ describe('handleWebhook', () => {
 			expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
 			expect(json).toHaveBeenCalledWith({ received: true, skipped: 'not a message' });
 		}
+	});
+
+	it("runs Edited for a received message and matches the line that received it", async () => {
+		const { ctx } = delivery({
+			type: 'message.updated',
+			events: ['message.updated'],
+			options: { lines: ['pho_res_line_1'] },
+		});
+		ctx.getWorkflowStaticData('node').lineHandles = { pho_res_line_1: '+14155550000' };
+		const result = await handleWebhook(ctx, [IMESSAGE]);
+		const [[item]] = result.workflowData as Array<Array<{ json: IDataObject }>>;
+		expect(item.json).toMatchObject({
+			event: 'message.updated',
+			messageId: 'pho_msg_01',
+			isEdit: true,
+			editedMessageId: 'pho_msg_01',
+		});
 	});
 
 	it('skips events that are not selected', async () => {

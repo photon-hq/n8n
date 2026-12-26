@@ -71,6 +71,11 @@ export interface ChannelDefinition {
 	replyOnlyMessage?: string;
 	/** Limits checked before any file is uploaded (see shared/limits.ts). */
 	limits?: ChannelLimits;
+	/**
+	 * Whether messages on the channel can be edited or unsent, so the trigger offers Edited and
+	 * Deleted (`message.updated`, `message.deleted`).
+	 */
+	changeEvents?: boolean;
 }
 
 /** Client-side send limits. Sizes are bytes; lengths are UTF-16 code units (JS string length). */
@@ -116,6 +121,7 @@ export const IMESSAGE: ChannelDefinition = {
 	contentKinds: ['text', 'file', 'voice'],
 	groups: true,
 	maxRecipients: 999,
+	changeEvents: true,
 	captions: false,
 	toPlaceholder: '+14155550123 or name@example.com',
 	emptyState: {
@@ -234,6 +240,7 @@ export const TELEGRAM: ChannelDefinition = {
 	groups: false,
 	maxRecipients: 1,
 	captions: true,
+	changeEvents: true,
 	toPlaceholder: 'Reply in a conversation the trigger received',
 	emptyState: {
 		message:

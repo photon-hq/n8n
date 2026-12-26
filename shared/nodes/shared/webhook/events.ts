@@ -6,6 +6,8 @@ export const EVENT_TYPES = {
 	received: 'message.received',
 	delivered: 'message.delivered',
 	failed: 'message.failed',
+	updated: 'message.updated',
+	deleted: 'message.deleted',
 } as const;
 
 /**
@@ -127,9 +129,11 @@ function asNumber(value: unknown): number | undefined {
 }
 
 /**
- * The content an edit carries. Since ENG-4478 an edit is a Message whose content is
+ * The content an old edit carries. Before the Unified API an edit was a Message whose content is
  * `{ type: "message.update", content: <the edited Message's complete content> }` and whose
- * parentMessageId is the edited Message. Other content is returned unchanged.
+ * parentMessageId is the edited Message. Photon no longer creates these (an edit now changes the
+ * Message itself and arrives as `message.updated`), but message history still holds them. Other
+ * content is returned unchanged.
  */
 export function unwrapUpdate(content: Obj | undefined): Obj | undefined {
 	if (content?.type === 'message.update') return asObject(content.content);
@@ -220,10 +224,13 @@ function eventTime(message: Obj, event: PhotonEvent): string | undefined {
  * - text: contentText (shared with simplifyMessage): the `text` parts joined with newlines, else
  *   the captions of the attachment and voice parts (a captioned photo or album).
  * - attachments: `attachment` / `voice` content, or all such parts of a `group`.
- * - isEdit / editedMessageId: isEdit is true, and editedMessageId set, when the Message is an
- *   edit (`message.update`, Telegram only).
- *   Its text and attachments are the edited Message's complete content after the edit, and
- *   parentMessageId (the edited Message) becomes editedMessageId instead of replyToMessageId.
+ * - isEdit / editedMessageId: isEdit is true, and editedMessageId set, for a `message.updated`
+ *   event: the Message itself after the edit, so editedMessageId is its own messageId. An old
+ *   edit Message (`message.update` content, still in history) counts too: its text and
+ *   attachments are the edited Message's content after the edit, and parentMessageId (the edited
+ *   Message) becomes editedMessageId instead of replyToMessageId.
+ * - deletedAt: set on a `message.deleted` event, when the deletion was confirmed. The Message keeps
+ *   its content.
  * - isGroup: true for every space kind except `direct`, so it answers "is this more than a
  *   one-to-one chat?". Kinds seen: direct, group (Telegram groups and forum topics too), thread
  *   (email).
@@ -264,8 +271,10 @@ export function flattenEvent(
 		isGroup: spaceKind !== undefined && spaceKind !== 'direct',
 		receivedAt: eventTime(message, event) ?? null,
 		status: status ?? null,
-		isEdit: rawContent?.type === 'message.update',
+		isEdit: event.type === EVENT_TYPES.updated || rawContent?.type === 'message.update',
 	};
+	const deletedAt = asString(message.deletedAt);
+	if (deletedAt) output.deletedAt = deletedAt;
 
 	const failure = asObject(message.failure);
 	if (failure) {
@@ -275,7 +284,10 @@ export function flattenEvent(
 	}
 
 	const parentMessageId = asString(message.parentMessageId);
-	if (output.isEdit) {
+	if (event.type === EVENT_TYPES.updated) {
+		output.editedMessageId = output.messageId;
+		if (parentMessageId) output.replyToMessageId = parentMessageId;
+	} else if (output.isEdit) {
 		output.editedMessageId = parentMessageId ?? null;
 	} else if (parentMessageId) {
 		output.replyToMessageId = parentMessageId;

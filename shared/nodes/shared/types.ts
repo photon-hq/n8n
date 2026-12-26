@@ -67,6 +67,8 @@ export interface PhotonMessage {
 	failure?: { code: string; message?: string };
 	createdAt: string;
 	updatedAt: string;
+	/** Set once a deletion is confirmed; the Message is kept with its content. */
+	deletedAt?: string | null;
 }
 
 /** Standard Webhooks event envelope delivered to triggers (apiVersion 2026-07-01). */

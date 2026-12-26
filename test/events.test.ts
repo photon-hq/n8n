@@ -315,7 +315,39 @@ describe('flattenEvent', () => {
 		expect(contentText(undefined)).toBeUndefined();
 	});
 
-	describe('edits (message.update)', () => {
+	describe('message.updated and message.deleted', () => {
+		function changed(type: 'message.updated' | 'message.deleted'): PhotonEvent {
+			const event = received('imessage', { type: 'text', format: 'plain', text: 'See you at 7' });
+			event.type = type;
+			if (type === 'message.deleted') event.data.object.deletedAt = '2026-07-01T12:03:00.000Z';
+			return event;
+		}
+
+		it('reports an edit as the Message itself after the edit', () => {
+			const out = flattenEvent(changed('message.updated'));
+			expect(out).toMatchObject({
+				event: 'message.updated',
+				messageId: 'pho_msg_00000000000000000000000001',
+				text: 'See you at 7',
+				isEdit: true,
+				editedMessageId: 'pho_msg_00000000000000000000000001',
+			});
+			expect(out).not.toHaveProperty('deletedAt');
+		});
+
+		it('reports a deletion with its time, keeping the content', () => {
+			const out = flattenEvent(changed('message.deleted'));
+			expect(out).toMatchObject({
+				event: 'message.deleted',
+				text: 'See you at 7',
+				isEdit: false,
+				deletedAt: '2026-07-01T12:03:00.000Z',
+			});
+			expect(out).not.toHaveProperty('editedMessageId');
+		});
+	});
+
+	describe('old edit Messages in history (message.update)', () => {
 		const EDITED = 'pho_msg_00000000000000000000000009';
 		function edit(
 			inner: IDataObject,
@@ -516,6 +548,8 @@ describe('EVENT_TYPES', () => {
 			received: 'message.received',
 			delivered: 'message.delivered',
 			failed: 'message.failed',
+			updated: 'message.updated',
+			deleted: 'message.deleted',
 		});
 	});
 });
