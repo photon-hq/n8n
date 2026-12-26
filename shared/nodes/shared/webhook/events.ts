@@ -229,6 +229,8 @@ function eventTime(message: Obj, event: PhotonEvent): string | undefined {
  *   edit Message (`message.update` content, still in history) counts too: its text and
  *   attachments are the edited Message's content after the edit, and parentMessageId (the edited
  *   Message) becomes editedMessageId instead of replyToMessageId.
+ * - editedAt: set on a `message.updated` event, when the edit happened (receivedAt stays the
+ *   message's own time).
  * - deletedAt: set on a `message.deleted` event, when the deletion was confirmed. The Message keeps
  *   its content.
  * - isGroup: true for every space kind except `direct`, so it answers "is this more than a
@@ -286,6 +288,8 @@ export function flattenEvent(
 	const parentMessageId = asString(message.parentMessageId);
 	if (event.type === EVENT_TYPES.updated) {
 		output.editedMessageId = output.messageId;
+		// receivedAt stays the message's own time; editedAt is when it changed.
+		output.editedAt = asString(message.updatedAt) ?? asString(event.timestamp) ?? null;
 		if (parentMessageId) output.replyToMessageId = parentMessageId;
 	} else if (output.isEdit) {
 		output.editedMessageId = parentMessageId ?? null;
