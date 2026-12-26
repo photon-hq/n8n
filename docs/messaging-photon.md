@@ -55,7 +55,8 @@ Telegram bots can only reply in private chats, but the trigger also runs for mes
    - `{{ $json.channel }}` (String) **is not equal to** `telegram`.
    - `{{ $json.isGroup }}` (Boolean) **is false**.
 3. Leave the **false** output empty.
-4. Telegram edits also run **New Message**, with `isEdit` set to `true` and the edited text. To answer each message only once, add a second **If** node on the first one's **true** output, with the condition `{{ $json.isEdit }}` (Boolean) **is false**, and connect its **true** output to the AI agent. On other channels `isEdit` is always `false`.
+
+Edits don't run **New Message**: they are **Edited** events, which this recipe doesn't select, so each message is answered once.
 
 `isGroup` is `true` for every conversation that is not a one-to-one chat, on every channel. iMessage and SMS groups pass this check because dedicated lines can reply there. A shared iMessage line can't reply in groups, but this trigger can't listen to a shared line, so the check above is enough here. If you listen to a shared line with the **iMessage Trigger**, check `{{ $json.isGroup }}` **is false** instead.
 
@@ -180,8 +181,8 @@ Each trigger listens to one **Channel** and the **Lines** you pick on it. To lis
 | **Project Name or ID** | The project to listen to. |
 | **Channel** | Required. The channel to listen to: **iMessage**, **WhatsApp Business**, **SMS** or **Telegram**. With **Telegram**, the node shows a notice that Telegram group messages can't be answered. |
 | **Lines Names or IDs** | Required. The lines to listen to. The trigger runs for messages to or from these lines only. The list shows your project's own lines on **Channel**; shared lines aren't listed. Activating the workflow fails if a line was removed from the project, a line isn't on the chosen **Channel**, or a line has no phone number or username yet. |
-| **Trigger On** | **New Message**, **Delivered**, **Failed**. Default: **New Message**. A workflow that replies should trigger on **New Message** only, or check `event` first: **Delivered** and **Failed** also run for its own replies. The node shows a notice when **New Message** is chosen together with **Delivered** or **Failed**. |
-| **Options** > **Ignore Messages Sent by This Project** | Default on. Skips **New Message** events for messages sent by your project's dedicated lines. It does not skip messages sent from a shared line, which can't be told apart from other projects' shared lines, and it never skips **Delivered** or **Failed**. |
+| **Trigger On** | **New Message**, **Delivered**, **Failed**, and on iMessage and Telegram **Edited** and **Deleted**. Default: **New Message**. A workflow that replies should trigger on **New Message** only, or check `event` first: **Delivered** and **Failed** also run for its own replies. The node shows a notice when **New Message** is chosen together with **Delivered** or **Failed**. |
+| **Options** > **Ignore Messages Sent by This Project** | Default on. Skips **New Message**, **Edited** and **Deleted** events for messages sent by your project's dedicated lines. It does not skip messages sent from a shared line, which can't be told apart from other projects' shared lines, and it never skips **Delivered** or **Failed**. |
 | **Options** > **Include Raw Event** | Default off. Adds the full Photon event under `raw`. |
 
 Like the channel triggers, it registers its own webhook, checks signatures and drops duplicates. See [iMessage Trigger reference](imessage.md#imessage-trigger-reference).
@@ -205,7 +206,7 @@ Like the channel triggers, it registers its own webhook, checks signatures and d
 }
 ```
 
-Every field is described in [iMessage Trigger output](imessage.md#output). `from` and `to` are phone numbers, emails (iMessage) or Telegram IDs. A Telegram edit runs **New Message** again with `isEdit` `true` and `editedMessageId`; see [Telegram](telegram.md).
+Every field is described in [iMessage Trigger output](imessage.md#output). `from` and `to` are phone numbers, emails (iMessage) or Telegram IDs. An edit or deletion is an **Edited** or **Deleted** event for the message itself; see [Telegram](telegram.md).
 
 One trigger listens to one channel. To answer several channels in one workflow, add a trigger per channel, and use one Messaging (Photon) node to reply on all of them. Connect them all to one No Operation node; see [the recipe](#1-messaging-photon-triggers-and-incoming). To handle a channel differently after that, add a **Switch** node on `{{ $json.channel }}`.
 

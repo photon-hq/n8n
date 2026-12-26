@@ -122,6 +122,21 @@ export function buildTriggerProperties(
 					value: EVENT_TYPES.failed,
 					description: 'A message you sent could not be delivered',
 				},
+				...(channels.some((channel) => channel.changeEvents)
+					? [
+							{
+								name: 'Edited',
+								value: EVENT_TYPES.updated,
+								description: 'A message was edited (iMessage and Telegram only)',
+							},
+							{
+								name: 'Deleted',
+								value: EVENT_TYPES.deleted,
+								description:
+									'A message was unsent, or a reaction removed (iMessage and Telegram only)',
+							},
+						]
+					: []),
 			],
 			default: [EVENT_TYPES.received],
 		},
@@ -129,7 +144,7 @@ export function buildTriggerProperties(
 			// Shown when New Message is chosen together with Delivered or Failed: shown while
 			// "message.received" is selected, hidden while it is the only selection.
 			displayName:
-				'Delivered and Failed also run for the replies this workflow sends, and "Ignore Messages Sent by This Project" does not skip them. If this workflow replies to messages, trigger on New Message only, or check the "event" field before replying. Otherwise each reply starts the workflow again.',
+				'Delivered and Failed also run for the replies this workflow sends, and "Ignore Messages Sent by This Project" does not skip them. If this workflow replies to messages, trigger on New Message only, or check the "event" field before replying. Otherwise each reply starts the workflow again. Edited and Deleted skip your own lines\' changes while that option is on.',
 			name: 'replyLoopNotice',
 			type: 'notice',
 			default: '',
@@ -147,7 +162,7 @@ export function buildTriggerProperties(
 			type: 'boolean',
 			default: true,
 			description:
-				"Whether to skip New Message events for messages sent by this project's dedicated lines. Messages sent from a shared line are not skipped, and Delivered and Failed events always run.",
+				"Whether to skip New Message, Edited and Deleted events for messages sent by this project's dedicated lines. Messages sent from a shared line are not skipped, and Delivered and Failed events always run.",
 		},
 		{
 			displayName: 'Include Raw Event',
@@ -208,8 +223,17 @@ export function makeTriggerWebhookMethods(channels: ChannelDefinition[]) {
 	};
 }
 
-/** Content types that are actions, not messages: typing indicators and read receipts. */
-const NON_MESSAGE_CONTENT = new Set(['space.typing.update', 'message.read']);
+/**
+ * Content types that are actions, not messages: typing indicators, read receipts and profile
+ * shares (`typing` and `profile` since contracts 0.39.0; `space.typing.update` before it).
+ */
+const NON_MESSAGE_CONTENT = new Set(['typing', 'profile', 'space.typing.update', 'message.read']);
+
+/** Content whose `message.updated` is a poll or vote tally change, not an edit. */
+const POLL_CONTENT = new Set(['poll', 'poll.vote']);
+
+/** Events that carry a Message after it changed: an edit or a deletion. */
+const CHANGE_EVENTS = new Set<string>([EVENT_TYPES.updated, EVENT_TYPES.deleted]);
 
 /** Handles one delivery: verify, drop duplicates, filter, flatten. */
 export async function handleWebhook(
@@ -295,9 +319,13 @@ export async function handleWebhook(
 	if (channels.length > 1) {
 		if (ctx.getNodeParameter('channel', '') !== platform) return skip('channel');
 	}
-	if (options.ignoreOwn !== false && event.type === EVENT_TYPES.received && isOwnMessage(event)) {
+	const ownSkippable = event.type === EVENT_TYPES.received || CHANGE_EVENTS.has(event.type);
+	if (options.ignoreOwn !== false && ownSkippable && isOwnMessage(event)) {
 		return skip('own message');
 	}
+	// message.updated also reports poll changes and vote tallies, which aren't edits.
+	const isPoll = typeof contentType === 'string' && POLL_CONTENT.has(contentType);
+	if (event.type === EVENT_TYPES.updated && isPoll) return skip('not an edit');
 	const output = flattenEvent(event, { includeRaw: options.includeRaw === true });
 	const lines = selectedLines(ctx, channels);
 	// Lines are required on the Messaging trigger (the same condition activation uses).
@@ -312,8 +340,11 @@ export async function handleWebhook(
 		// Only the handles of lines selected now count: a line removed from the selection after
 		// activation must stop matching even if its handle is still stored.
 		const lineHandles = storedLineHandles(staticData, lines);
-		// The line is the recipient of a received message, and the sender of a sent one.
-		const received = event.type === EVENT_TYPES.received;
+		// The line is the recipient of a received message, and the sender of a sent one. An edit or
+		// deletion carries the Message itself, so its status tells which.
+		const received =
+			event.type === EVENT_TYPES.received ||
+			(CHANGE_EVENTS.has(event.type) && object.status === 'received');
 		const line = received ? output.to : output.from;
 		// A Telegram bot's user handle is its numeric ID, not the username the line lists, so the
 		// line user's details.resourceId (set for every dedicated line) is matched too.

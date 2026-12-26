@@ -34,34 +34,25 @@ export const content = {
 	voice: (attachmentId: string): IDataObject => ({ type: 'voice', attachmentId }),
 	/** `SendGroupContent`: several parts in one message (Telegram album). Parts may not be groups. */
 	group: (parts: IDataObject[]): IDataObject => ({ type: 'group', parts }),
+	/** `SendTypingContent`: `{ type: "typing", active }`. `false` stops the indicator. */
+	typing: (active: boolean): IDataObject => ({ type: 'typing', active }),
+};
+
+/**
+ * Builders for the `content` field of PATCH /v1/projects/{id}/messages/{messageId} (schema
+ * `UpdateContent`): the Message's content after the edit, of the same type as before. Only a text
+ * message's text or a file's caption may change; otherwise the API answers 409
+ * MESSAGE_NOT_EDITABLE or 422 UNSUPPORTED_CONTENT.
+ */
+export const updateContent = {
+	/** `UpdateTextContent`: `{ type: "text", format, text }`. */
+	text: (text: string, format: TextFormat = 'plain'): IDataObject => content.text(text, format),
 	/**
-	 * Edit: `SendMessageUpdateContent`, `{ type: "message.update", content: <content after the edit> }`.
-	 * Send with parentMessageId = the message to edit. (There is no `text.update` send type.) The
-	 * inner content must match the target's: only a text message's text or a file's caption may
-	 * change, otherwise the API answers 422 UNSUPPORTED_CONTENT.
+	 * `UpdateAttachmentContent`: the target's attachment with the new caption. An empty caption
+	 * leaves out `metadata.caption`, which removes the caption; the file is never replaced.
 	 */
-	textUpdate: (text: string, format: TextFormat = 'plain'): IDataObject => ({
-		type: 'message.update',
-		content: content.text(text, format),
-	}),
-	/**
-	 * Edit of a file's caption: the target's attachment with the new caption. An empty caption
-	 * leaves out `metadata.caption`, which removes the caption.
-	 */
-	captionUpdate: (attachmentId: string, caption: string, format: TextFormat = 'plain'): IDataObject => ({
-		type: 'message.update',
-		content: content.attachment(attachmentId, caption, format),
-	}),
-	/**
-	 * Delete: `SendMessageDeleteContent`, `{ type: "message.delete", reason?, scope? }`.
-	 * Send with parentMessageId = the message to delete. Both fields are free-form strings.
-	 */
-	messageDelete: (reason?: string, scope?: string): IDataObject => {
-		const body: IDataObject = { type: 'message.delete' };
-		if (reason) body.reason = reason;
-		if (scope) body.scope = scope;
-		return body;
-	},
+	caption: (attachmentId: string, caption: string, format: TextFormat = 'plain'): IDataObject =>
+		content.attachment(attachmentId, caption, format),
 };
 
 /** `SendTelegramOptions`. */

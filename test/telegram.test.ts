@@ -437,6 +437,8 @@ describe('Telegram trigger', () => {
 			'message.received',
 			'message.delivered',
 			'message.failed',
+			'message.updated',
+			'message.deleted',
 		]);
 	});
 });

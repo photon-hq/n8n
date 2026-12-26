@@ -520,12 +520,22 @@ describe('Mark as Read', () => {
 	const unavailable = (detail?: string) =>
 		n8nHttpError(422, problem('OPERATION_UNAVAILABLE', 422, detail ? { detail } : {}));
 
-	it('fetches the message, then marks it read', async () => {
-		const { ctx, calls } = executeContext(markRead, [received('imessage'), {}]);
+	it("fetches the message, then marks its conversation read as the line that received it", async () => {
+		const LINE_USER = 'pho_usr_line';
+		const message = { ...received('imessage'), receivedBy: { id: LINE_USER, kind: 'agent' } };
+		const { ctx, calls } = executeContext(markRead, [message, {}]);
 		const [[out]] = await executeAction(ctx, [IMESSAGE]);
 		expect(calls.map((c) => c.method)).toEqual(['GET', 'POST']);
-		expect(String(calls[1].url)).toMatch(/\/messages\/pho_msg_1\/read$/);
-		expect(out.json).toEqual({ messageId: 'pho_msg_1', read: true });
+		expect(String(calls[1].url)).toMatch(new RegExp(`/spaces/${SPACE}/read$`));
+		expect(calls[1].qs).toEqual({ actorId: LINE_USER });
+		expect(calls[1].body).toBeUndefined();
+		expect(out.json).toEqual({ messageId: 'pho_msg_1', conversationId: SPACE, read: true });
+	});
+
+	it('lets Photon pick the line when the message names none', async () => {
+		const { ctx, calls } = executeContext(markRead, [received('imessage'), {}]);
+		await executeAction(ctx, [IMESSAGE]);
+		expect(calls[1].qs).toBeUndefined();
 	});
 
 	it('explains that iMessage groups have no read receipts', async () => {

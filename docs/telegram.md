@@ -37,7 +37,7 @@ The trigger outputs one item per message:
 
 | Field | Meaning |
 | --- | --- |
-| `event` | `message.received`, `message.delivered` or `message.failed` |
+| `event` | `message.received`, `message.delivered`, `message.failed`, `message.updated` (Edited) or `message.deleted` (Deleted) |
 | `channel` | Always `telegram` for this trigger |
 | `conversationId` | The chat. Pass it to the node to reply |
 | `messageId` | The message. Use it to reply to, edit or delete a message |
@@ -49,14 +49,16 @@ The trigger outputs one item per message:
 | `receivedAt` | When the message was received, delivered or failed |
 | `failureCode`, `failureReason` | Why a message failed (Failed events only) |
 | `replyToMessageId` | The message this one replies to, if any |
-| `isEdit` | `true` when the message is an edit of an earlier message |
-| `editedMessageId` | The message that was edited (edits only) |
+| `isEdit` | `true` for an **Edited** event |
+| `editedMessageId` | The message that was edited, the same as `messageId` (Edited events only) |
+| `editedAt` | When the message was edited (Edited events only). `receivedAt` stays the message's own time |
+| `deletedAt` | When the message was deleted (Deleted events only) |
 
-When someone edits a message, the trigger runs again as **New Message**, with `isEdit` set to
-`true`, `editedMessageId` set to the message they edited, and `text` and `attachments` as they are
-after the edit. A cleared caption gives `text` `null`. Edits your bot makes arrive the same way as
-**Delivered** or **Failed** events. A workflow that replies to every message also replies to edits;
-to skip them, add an **If** node that continues only when `{{ $json.isEdit }}` is false.
+Edits and deletions are their own events: select **Edited** or **Deleted** in **Trigger On** to
+receive them. They carry the message itself, under its original `messageId`: an edit with `text`
+and `attachments` as they are after the edit (a cleared caption gives `text` `null`), a deletion
+with `deletedAt` and the content it had. They run for the person's changes and for the ones your
+bot makes with Edit and Delete. **New Message** no longer runs for edits.
 
 The trigger also runs for messages in groups your bot is in. Your bot can only reply in private
 chats, so check `isGroup` before replying: add an **If** node that continues only when
@@ -69,8 +71,8 @@ then remove the bot from the group and add it again), or make the bot a group ad
 
 If a workflow replies to messages, keep **Trigger On** at **New Message** only. **Delivered** and
 **Failed** also run for the bot's own replies, so each reply would start the workflow again.
-**Ignore Messages Sent by This Project** only skips **New Message** events sent by your project's
-bots.
+**Ignore Messages Sent by This Project** skips **New Message**, **Edited** and **Deleted** events
+for your project's bots, so a workflow that edits its own replies doesn't start itself again.
 
 ### 3. Reply
 
@@ -128,16 +130,18 @@ Edit and Delete output the request, not the result:
   "messageId": "pho_msg_...",
   "conversationId": "pho_spc_...",
   "channel": "telegram",
-  "actionMessageId": "pho_msg_...",
-  "status": "sent"
+  "status": "accepted"
 }
 ```
 
-`status` is `sent` once Photon has accepted the change and passed it to Telegram. Telegram applies
-it afterwards, so a change can still fail, for example a delete of a message older than 48 hours.
-The outcome arrives later as a **Delivered** or **Failed** event in the Telegram (Photon)
-Trigger; a Failed event's `failureReason` says why. `actionMessageId` is the ID Photon gave the
-edit or delete request itself.
+`status` is `accepted` once Photon has accepted the change. Telegram applies it afterwards, so a
+change can still fail, for example a delete of a message older than 48 hours. When it is applied,
+the Telegram (Photon) Trigger runs **Edited** or **Deleted** for the message (with **Ignore
+Messages Sent by This Project** turned off, since the change is your bot's). A failed change is
+reported as `message.update.failed` or `message.delete.failed`, which the trigger doesn't offer
+yet: to follow failures, use a separate
+[webhook destination](https://photon.codes/docs/beta/message-delivery/webhook.md). Delete of a
+message that is already deleted outputs `status` `deleted`.
 
 Get, Edit, Delete and Show Typing only take Telegram messages and conversations. Given an ID
 from another channel, they stop with an error before changing anything.

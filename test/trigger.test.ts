@@ -163,8 +163,13 @@ describe('handleWebhook', () => {
 		expect(json).not.toHaveBeenCalled();
 	});
 
-	it('skips typing indicators and read receipts, which are not messages', async () => {
-		for (const content of [{ type: 'space.typing.update', typing: true }, { type: 'message.read' }]) {
+	it('skips typing indicators, read receipts and profile shares, which are not messages', async () => {
+		for (const content of [
+			{ type: 'typing', active: true },
+			{ type: 'profile' },
+			{ type: 'space.typing.update', typing: true },
+			{ type: 'message.read' },
+		]) {
 			const { ctx, json } = delivery({
 				type: 'message.failed',
 				events: ['message.failed'],
@@ -174,6 +179,54 @@ describe('handleWebhook', () => {
 			expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
 			expect(json).toHaveBeenCalledWith({ received: true, skipped: 'not a message' });
 		}
+	});
+
+	it("skips the project's own edits and deletions unless that option is off", async () => {
+		for (const type of ['message.updated', 'message.deleted']) {
+			const own = delivery({ type, events: [type], sentByKind: 'agent' });
+			expect((await handleWebhook(own.ctx, [IMESSAGE])).workflowData).toBeUndefined();
+			expect(own.json).toHaveBeenCalledWith({ received: true, skipped: 'own message' });
+
+			const allowed = delivery({
+				type,
+				events: [type],
+				sentByKind: 'agent',
+				options: { ignoreOwn: false },
+			});
+			expect((await handleWebhook(allowed.ctx, [IMESSAGE])).workflowData).toBeDefined();
+		}
+	});
+
+	it('runs Deleted for a message', async () => {
+		const { ctx } = delivery({ type: 'message.deleted', events: ['message.deleted'] });
+		const result = await handleWebhook(ctx, [IMESSAGE]);
+		const [[item]] = result.workflowData as Array<Array<{ json: IDataObject }>>;
+		expect(item.json).toMatchObject({ event: 'message.deleted', messageId: 'pho_msg_01', isEdit: false });
+	});
+
+	it('skips poll and vote updates, which are not edits', async () => {
+		for (const content of [{ type: 'poll', question: 'Lunch?' }, { type: 'poll.vote' }]) {
+			const { ctx, json } = delivery({ type: 'message.updated', events: ['message.updated'], content });
+			expect((await handleWebhook(ctx, [IMESSAGE])).workflowData).toBeUndefined();
+			expect(json).toHaveBeenCalledWith({ received: true, skipped: 'not an edit' });
+		}
+	});
+
+	it("runs Edited for a received message and matches the line that received it", async () => {
+		const { ctx } = delivery({
+			type: 'message.updated',
+			events: ['message.updated'],
+			options: { lines: ['pho_res_line_1'] },
+		});
+		ctx.getWorkflowStaticData('node').lineHandles = { pho_res_line_1: '+14155550000' };
+		const result = await handleWebhook(ctx, [IMESSAGE]);
+		const [[item]] = result.workflowData as Array<Array<{ json: IDataObject }>>;
+		expect(item.json).toMatchObject({
+			event: 'message.updated',
+			messageId: 'pho_msg_01',
+			isEdit: true,
+			editedMessageId: 'pho_msg_01',
+		});
 	});
 
 	it('skips events that are not selected', async () => {

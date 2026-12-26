@@ -3,7 +3,7 @@ import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-wor
 import { uploadBinary } from '../attachments';
 import { asNodeError, problemCode, readHttpFailure } from '../errors';
 import { ALL_CHANNELS, channelFor, type ChannelDefinition } from '../channels';
-import { content, buildSendBody } from '../content';
+import { content, buildSendBody, updateContent } from '../content';
 import { itemIdempotencyKey } from '../idempotency';
 import { assertSendLimits } from '../limits';
 import { SHARED_LINE, assertChannelHasLines } from '../pickers';
@@ -554,11 +554,11 @@ const READABLE_CHANNELS = ALL_CHANNELS.filter((channel) =>
 	.join(' and ');
 
 /**
- * Marks a received message as read. The message is fetched first, so a single-channel node
- * refuses another channel's message and the API's OPERATION_UNAVAILABLE can be worded for the
- * message's channel: the API answers it both for a channel that can't mark messages as read
- * (base-bffs `getReadableMessage`) and, on iMessage, for a group message (imessage-service
- * "Read is only supported in direct iMessage conversations").
+ * Marks a received message as read: POST /spaces/{spaceId}/read marks its whole conversation read
+ * (there is no per-message read receipt), as the line that received the message. The message is
+ * fetched first, for its conversation and line, so a single-channel node refuses another channel's
+ * message and the API's OPERATION_UNAVAILABLE can be worded for the message's channel: the API
+ * answers it both for a channel that can't mark conversations as read and, on iMessage, for a group.
  */
 async function markRead(
 	ctx: IExecuteFunctions,
@@ -569,10 +569,22 @@ async function markRead(
 	const message = await getOwnChannelMessage(ctx, channels, projectId, itemIndex);
 	const messageId = requireString(ctx, 'messageId', itemIndex);
 	const channel = channelFor(message.platform);
+	const spaceId = message.space?.id;
+	if (!spaceId) {
+		throw new NodeOperationError(ctx.getNode(), "This message has no conversation, so it can't be marked as read.", {
+			itemIndex,
+		});
+	}
+	// The line that received the message reads it. Without one, Photon picks the project's line
+	// in the conversation.
+	const receivedBy = message.receivedBy;
+	const line =
+		receivedBy?.kind === 'agent' && typeof receivedBy.id === 'string' ? receivedBy.id : undefined;
 	try {
 		await photonRequest(ctx, {
 			method: 'POST',
-			path: `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}/read`,
+			path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(spaceId)}/read`,
+			qs: line ? { actorId: line } : undefined,
 			platform: channel?.platform,
 			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.markRead'),
 		});
@@ -600,13 +612,14 @@ async function markRead(
 			},
 		);
 	}
-	return { messageId, read: true };
+	return { messageId, conversationId: spaceId, read: true };
 }
 
 /**
- * Edit and Delete are sent as messages (`message.update`, `message.delete`) that point at the
- * original. The API accepts them (202, status `dispatched`) before the channel applies them, so
- * the output reports that status, and the outcome arrives later as a Delivered or Failed event.
+ * Edit is PATCH /messages/{id} with the content after the edit, Delete is DELETE /messages/{id}.
+ * The API accepts both (an empty 202) before the channel applies them, so the output reports
+ * `accepted`, and the outcome arrives later as the trigger's Edited or Deleted event. A Delete of a
+ * message that is already deleted answers 204, reported as `deleted`.
  */
 async function editOrDelete(
 	ctx: IExecuteFunctions,
@@ -625,41 +638,31 @@ async function editOrDelete(
 		});
 	}
 	assertChangeable(ctx, original, operation, itemIndex);
-	let body: IDataObject;
+	const path = `/v1/projects/${encodeURIComponent(projectId)}/messages/${encodeURIComponent(messageId)}`;
+	const result = { messageId, conversationId: original.space.id, channel: original.platform };
 	if (operation === 'edit') {
 		const options = ctx.getNodeParameter('options', itemIndex, {}) as IDataObject;
 		const format = (options.textFormat as 'plain' | 'markdown' | undefined) ?? undefined;
 		const text = ctx.getNodeParameter('text', itemIndex) as string;
-		body = editContent(ctx, original, text, format, itemIndex);
-	} else {
-		body = content.messageDelete();
+		await photonRequest(ctx, {
+			method: 'PATCH',
+			path,
+			body: { content: editContent(ctx, original, text, format, itemIndex) },
+			platform,
+			idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'message.edit'),
+		});
+		return { ...result, status: 'accepted' };
 	}
-	const sent = await photonRequest<PhotonMessage>(ctx, {
-		method: 'POST',
-		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
-		body: buildSendBody({
-			spaceId: original.space.id,
-			senderId,
-			content: body,
-			parentMessageId: messageId,
-		}),
+	// DELETE takes no Idempotency-Key: repeating it is safe (202 while pending, 204 once deleted).
+	const response = await photonRequest<{ statusCode?: number }>(ctx, {
+		method: 'DELETE',
+		path,
 		platform,
-		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, `message.${operation}`),
+		returnFullResponse: true,
 	});
-	return {
-		messageId,
-		conversationId: original.space.id,
-		channel: original.platform,
-		actionMessageId: sent.id,
-		status: sent.status === 'dispatched' ? 'sent' : sent.status,
-	};
+	return { ...result, status: response?.statusCode === 204 ? 'deleted' : 'accepted' };
 }
 
-/**
- * The `message.update` content for an edit. The API only lets an edit change a text message's text
- * or a file's caption, and requires the update to carry the target's content type (and, for a file,
- * its attachment), so the update is built from the original message.
- */
 /** Statuses of a message Photon has accepted but Telegram hasn't confirmed yet. */
 const IN_FLIGHT_STATUSES = new Set(['accepted', 'queued', 'pending', 'dispatched', 'sending']);
 
@@ -695,6 +698,11 @@ function assertChangeable(
 	}
 }
 
+/**
+ * The content after an edit. The API only lets an edit change a text message's text or a file's
+ * caption, and requires the content to keep the target's type (and, for a file, its attachment),
+ * so it is built from the original message.
+ */
 function editContent(
 	ctx: IExecuteFunctions,
 	original: PhotonMessage,
@@ -707,11 +715,11 @@ function editContent(
 	if (type === 'text') {
 		// A text message can't be emptied (an empty New Text only removes a file's caption).
 		if (typeof text !== 'string' || text.trim() === '') throw emptyMessageError(ctx, itemIndex);
-		return content.textUpdate(text, format);
+		return updateContent.text(text, format);
 	}
 	if (type === 'attachment' && typeof target?.attachmentId === 'string' && target.attachmentId) {
 		// An empty New Text removes the caption.
-		return content.captionUpdate(target.attachmentId, text.trim() === '' ? '' : text, format);
+		return updateContent.caption(target.attachmentId, text.trim() === '' ? '' : text, format);
 	}
 	const reason =
 		type === 'voice'
@@ -1019,10 +1027,11 @@ async function setTyping(
 		itemIndex,
 	);
 	const { senderId } = await agentOfSpace(ctx, projectId, space, itemIndex);
+	// Typing is send content: `{ type: "typing", active }`, from the project's line in the conversation.
 	await photonRequest(ctx, {
 		method: 'POST',
-		path: `/v1/projects/${encodeURIComponent(projectId)}/spaces/${encodeURIComponent(conversationId)}/typing`,
-		body: { senderId, typing },
+		path: `/v1/projects/${encodeURIComponent(projectId)}/messages`,
+		body: buildSendBody({ spaceId: space.id, senderId, content: content.typing(typing) }),
 		platform: space.platform,
 		idempotencyKey: itemIdempotencyKey(ctx, itemIndex, 'conversation.typing', String(typing)),
 	});

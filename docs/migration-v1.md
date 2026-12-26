@@ -133,16 +133,16 @@ The columns show the **iMessage by Photon Trigger** (0.3.6) and the **Spectrum M
 | `guid` | `messageId` | `messageId` | v2 IDs look like `pho_msg_...`. |
 | `dateCreated` | `timestamp` | `receivedAt` | |
 | - | `platform` | `channel` | `imessage`, `whatsapp_business`, `sms` or `telegram`. |
-| `event` (for example `new-message`) | `event` | `event` | v2: `message.received`, `message.delivered` or `message.failed`. |
+| `event` (for example `new-message`) | `event` | `event` | v2: `message.received`, `message.delivered`, `message.failed`, and on iMessage and Telegram `message.updated` or `message.deleted`. |
 | `isFromMe` | - | - | Use **Options** > **Ignore Messages Sent by This Project** (on by default). |
 | `hasAttachments` | - | `attachments` | v2 lists the files and voice notes. |
 | `rawData` | - | **Options** > **Include Raw Event** adds `raw` | |
 | - | `direction`, `senderPlatform`, `webhookId`, `eventHeader` | - | Removed. Use **Trigger On** instead of `direction`. Duplicates are dropped for you. |
-| - | - | `status`, `failureCode`, `failureReason`, `replyToMessageId`, `isEdit`, `editedMessageId` | New. |
+| - | - | `status`, `failureCode`, `failureReason`, `replyToMessageId`, `isEdit`, `editedMessageId`, `editedAt`, `deletedAt` | New. |
 
 For example, `{{ $json.sender }}` becomes `{{ $json.from }}`, `{{ $json.chatGuid }}` becomes `{{ $json.conversationId }}`, and (Spectrum) `{{ $json.spaceType === 'group' }}` becomes `{{ $json.isGroup }}`.
 
-The v1 trigger options also change. **Filter by Chat GUID** (iMessage) and the Spectrum filters on sender, space or chat type become an **If** node after the trigger. The Spectrum line filter becomes **Options** > **Only These Lines** on the **iMessage Trigger**, or the required **Lines** field on the **Messaging (Photon) Trigger**. The v1 trigger's **Events** list has no v2 equivalent beyond **Trigger On**: **New Message**, **Delivered** and **Failed**. The v1 **Signing Secret** field is gone: v2 verifies signatures for you.
+The v1 trigger options also change. **Filter by Chat GUID** (iMessage) and the Spectrum filters on sender, space or chat type become an **If** node after the trigger. The Spectrum line filter becomes **Options** > **Only These Lines** on the **iMessage Trigger**, or the required **Lines** field on the **Messaging (Photon) Trigger**. The v1 trigger's **Events** list has no v2 equivalent beyond **Trigger On**: **New Message**, **Delivered** and **Failed**, plus **Edited** and **Deleted** on iMessage and Telegram. The v1 **Signing Secret** field is gone: v2 verifies signatures for you.
 
 Stored IDs from v1, such as chat GUIDs or space IDs saved in a sheet or database, don't work in v2. Use the IDs from the v2 trigger.
 
