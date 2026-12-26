@@ -1,6 +1,6 @@
 {
   "name": "@photon-ai/n8n-nodes-photon",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Send and receive iMessage, WhatsApp, SMS and Telegram messages from one n8n node through Photon",
   "license": "MIT",
   "keywords": [
